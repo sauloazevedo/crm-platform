@@ -2294,9 +2294,9 @@ export function BoardShell({ embeddedLaneId, embeddedLeadId, embeddedLeadName, o
   return (
     <main className={`${styles.page} ${embeddedLaneId || embeddedLeadId ? styles.embeddedPage : ""}`}>
       <nav className={styles.globalNav} aria-label="Primary navigation">
-        <Link href="/dashboard" className={styles.dashboardNavButton}>
+        <Link href="/crm" className={styles.dashboardNavButton}>
           <ArrowLeft size={16} aria-hidden="true" />
-          Dashboard
+          Task projects
         </Link>
       </nav>
       <header className={styles.header}>
