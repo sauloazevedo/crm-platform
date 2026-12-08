@@ -205,6 +205,11 @@ export type TaskBoardLane = {
   tasks: TaskBoardTask[];
 };
 
+export type TaskProject = {
+  id: string;
+  title: string;
+};
+
 export type FinancialEntryKind = "fixed_cost" | "variable_cost" | "revenue";
 
 export type FinancialEntry = {
@@ -1085,10 +1090,11 @@ export async function deleteLeadInstallment(
   return response.json();
 }
 
-export async function getTaskBoard(): Promise<{ lanes: TaskBoardLane[] }> {
+export async function getTaskBoard(projectId?: string): Promise<{ lanes: TaskBoardLane[]; projects: TaskProject[]; projectId: string }> {
   const headers = await getAuthHeaders({ includeJsonContentType: true });
+  const query = projectId ? `?projectId=${encodeURIComponent(projectId)}` : "";
 
-  const response = await fetch(`${getApiBaseUrl()}/task-board`, {
+  const response = await fetch(`${getApiBaseUrl()}/task-board${query}`, {
     method: "GET",
     headers: headers ?? { "Content-Type": "application/json" },
   });
@@ -1097,10 +1103,27 @@ export async function getTaskBoard(): Promise<{ lanes: TaskBoardLane[] }> {
     throw new Error(`Failed to fetch task board: ${response.status}`);
   }
 
-  return response.json();
+  const payload = (await response.json()) as {
+    lanes?: TaskBoardLane[];
+    projects?: TaskProject[];
+    projectId?: string;
+  };
+
+  // Older environments return only `lanes`. Keep the current board usable
+  // while the Task Projects API is being deployed.
+  const legacyProject: TaskProject = { id: "legacy-general", title: "General" };
+  const projects = payload.projects?.length ? payload.projects : [legacyProject];
+
+  return {
+    lanes: payload.lanes ?? [],
+    projects,
+    projectId: payload.projectId && projects.some((project) => project.id === payload.projectId)
+      ? payload.projectId
+      : projects[0].id,
+  };
 }
 
-export async function saveTaskBoard(lanes: TaskBoardLane[]): Promise<{ lanes: TaskBoardLane[] }> {
+export async function saveTaskBoard(lanes: TaskBoardLane[], projectId?: string): Promise<{ lanes: TaskBoardLane[] }> {
   const headers = await getAuthHeaders({ includeJsonContentType: true });
   const normalizedLanes = lanes.map((lane) => ({
     ...lane,
@@ -1113,11 +1136,41 @@ export async function saveTaskBoard(lanes: TaskBoardLane[]): Promise<{ lanes: Ta
   const response = await fetch(`${getApiBaseUrl()}/task-board`, {
     method: "PUT",
     headers: headers ?? { "Content-Type": "application/json" },
-    body: JSON.stringify({ lanes: normalizedLanes }),
+    body: JSON.stringify({ lanes: normalizedLanes, projectId }),
   });
 
   if (!response.ok) {
     throw new Error(await readApiError(response, `Failed to save task board: ${response.status}`));
+  }
+
+  return response.json();
+}
+
+export async function createTaskProject(title: string): Promise<{ project: TaskProject }> {
+  const headers = await getAuthHeaders({ includeJsonContentType: true });
+
+  const response = await fetch(`${getApiBaseUrl()}/task-board`, {
+    method: "POST",
+    headers: headers ?? { "Content-Type": "application/json" },
+    body: JSON.stringify({ title }),
+  });
+
+  if (!response.ok) {
+    throw new Error(await readApiError(response, `Failed to create task project: ${response.status}`));
+  }
+
+  return response.json();
+}
+
+export async function deleteTaskProject(projectId: string): Promise<{ projectId: string }> {
+  const headers = await getAuthHeaders({ includeJsonContentType: true });
+  const response = await fetch(`${getApiBaseUrl()}/task-board?projectId=${encodeURIComponent(projectId)}`, {
+    method: "DELETE",
+    headers: headers ?? { "Content-Type": "application/json" },
+  });
+
+  if (!response.ok) {
+    throw new Error(await readApiError(response, `Failed to delete task project: ${response.status}`));
   }
 
   return response.json();

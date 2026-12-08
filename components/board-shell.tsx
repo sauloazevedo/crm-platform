@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { ChevronDown, ChevronRight, Copy, GripVertical, MoreVertical, Palette, Pencil, Plus, Search, Trash2, X } from "lucide-react";
+import { useSearchParams } from "next/navigation";
+import { ArrowLeft, ChevronDown, ChevronRight, Copy, GripVertical, MoreVertical, Palette, Pencil, Plus, Search, Trash2, X } from "lucide-react";
 import {
   createLeadInstallment,
   createLeadInvoice,
@@ -29,6 +30,7 @@ import {
   type LeadLogRecord,
   type LeadRecord,
   type TaskInstallment,
+  type TaskProject,
   type UpdateLeadInput,
 } from "../lib/crm-api";
 import { AddressAutocomplete } from "./address-autocomplete";
@@ -399,7 +401,11 @@ type BoardShellProps = {
 
 export function BoardShell({ embeddedLaneId, embeddedLeadId, embeddedLeadName, onEmbeddedClose, onEmbeddedCreated }: BoardShellProps = {}) {
   const auth = useAuth();
+  const searchParams = useSearchParams();
+  const requestedProjectId = searchParams.get("projectId");
   const [lanes, setLanes] = useState<Lane[]>([]);
+  const [projects, setProjects] = useState<TaskProject[]>([]);
+  const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
   const [leads, setLeads] = useState<LeadRecord[]>([]);
   const [newLaneTitle, setNewLaneTitle] = useState("");
   const [laneDrafts, setLaneDrafts] = useState<Record<string, DraftTask>>({});
@@ -451,8 +457,17 @@ export function BoardShell({ embeddedLaneId, embeddedLeadId, embeddedLeadName, o
   const [leadSourceResults, setLeadSourceResults] = useState<LeadRecord[]>([]);
   const hasPersistedLaneColorsRef = useRef(false);
   const isPersistingBoardRef = useRef(false);
+  const isRefreshingBoardRef = useRef(false);
+  const isEditingLaneTitleRef = useRef(false);
+  const isBoardInteractionActiveRef = useRef(false);
+  const activeProjectIdRef = useRef<string | null>(null);
   const queuedBoardRef = useRef<Lane[] | null>(null);
   const leadDirectoryRef = useRef<LeadRecord[] | null>(null);
+
+  isBoardInteractionActiveRef.current = Boolean(
+    activeTaskModalLaneId || activeTaskSearchLaneId || editingTask || draggedLaneId || draggedTask
+  );
+  activeProjectIdRef.current = activeProjectId;
 
   async function getLeadDirectory() {
     if (!leadDirectoryRef.current) {
@@ -468,13 +483,15 @@ export function BoardShell({ embeddedLaneId, embeddedLeadId, embeddedLeadName, o
 
     async function loadBoard() {
       try {
-        const response = await getTaskBoard();
+        const response = await getTaskBoard(requestedProjectId ?? undefined);
 
         if (!isMounted) {
           return;
         }
 
         setLanes(normalizeBoard(response.lanes as Lane[]));
+        setProjects(response.projects);
+        setActiveProjectId(response.projectId);
         setBoardMessage(null);
       } catch (error) {
         console.warn("[BoardShell] failed to load task board:", error);
@@ -493,6 +510,68 @@ export function BoardShell({ embeddedLaneId, embeddedLeadId, embeddedLeadName, o
 
     return () => {
       isMounted = false;
+    };
+  }, [requestedProjectId]);
+
+  useEffect(() => {
+    let isMounted = true;
+
+    async function refreshBoard() {
+      if (
+        document.hidden ||
+        isBoardInteractionActiveRef.current ||
+        isEditingLaneTitleRef.current ||
+        isPersistingBoardRef.current ||
+        queuedBoardRef.current ||
+        isRefreshingBoardRef.current
+      ) {
+        return;
+      }
+
+      isRefreshingBoardRef.current = true;
+
+      try {
+        const response = await getTaskBoard(activeProjectIdRef.current ?? undefined);
+
+        if (
+          isMounted &&
+          !isBoardInteractionActiveRef.current &&
+          !isEditingLaneTitleRef.current &&
+          !isPersistingBoardRef.current
+        ) {
+          setLanes(normalizeBoard(response.lanes as Lane[]));
+          setProjects(response.projects);
+          setActiveProjectId(response.projectId);
+        }
+      } catch (error) {
+        console.warn("[BoardShell] failed to refresh task board:", error);
+      } finally {
+        isRefreshingBoardRef.current = false;
+      }
+    }
+
+    const refreshWhenVisible = () => {
+      if (!document.hidden) {
+        void refreshBoard();
+      }
+    };
+
+    const refreshOnFocus = () => {
+      void refreshBoard();
+    };
+
+    const intervalId = window.setInterval(() => {
+      void refreshBoard();
+    }, 5000);
+
+    window.addEventListener("focus", refreshOnFocus);
+    document.addEventListener("visibilitychange", refreshWhenVisible);
+
+    return () => {
+      isMounted = false;
+      window.clearInterval(intervalId);
+      window.removeEventListener("focus", refreshOnFocus);
+      document.removeEventListener("visibilitychange", refreshWhenVisible);
     };
   }, []);
 
@@ -627,7 +706,7 @@ export function BoardShell({ embeddedLaneId, embeddedLeadId, embeddedLeadName, o
 
     try {
       while (pendingLanes) {
-        await saveTaskBoard(pendingLanes);
+        await saveTaskBoard(pendingLanes, activeProjectIdRef.current ?? undefined);
         setBoardMessage(null);
 
         if (queuedBoardRef.current) {
@@ -2216,12 +2295,13 @@ export function BoardShell({ embeddedLaneId, embeddedLeadId, embeddedLeadName, o
     <main className={`${styles.page} ${embeddedLaneId || embeddedLeadId ? styles.embeddedPage : ""}`}>
       <nav className={styles.globalNav} aria-label="Primary navigation">
         <Link href="/dashboard" className={styles.dashboardNavButton}>
+          <ArrowLeft size={16} aria-hidden="true" />
           Dashboard
         </Link>
       </nav>
       <header className={styles.header}>
         <div>
-          <p className={styles.boardTitle}>CRM Workflow Board</p>
+          <p className={styles.boardTitle}>{projects.find((project) => project.id === activeProjectId)?.title ?? "Task project"}</p>
           {isLoadingBoard || boardMessage ? (
             <p className={styles.boardStatus}>{isLoadingBoard ? "Loading saved board..." : boardMessage}</p>
           ) : null}
@@ -2302,8 +2382,14 @@ export function BoardShell({ embeddedLaneId, embeddedLeadId, embeddedLeadName, o
                 <input
                   className={styles.laneTitle}
                   value={lane.title}
+                  onFocus={() => {
+                    isEditingLaneTitleRef.current = true;
+                  }}
                   onChange={(event) => updateLaneTitle(lane.id, event.target.value)}
-                  onBlur={(event) => commitLaneTitle(lane.id, event.target.value)}
+                  onBlur={(event) => {
+                    isEditingLaneTitleRef.current = false;
+                    commitLaneTitle(lane.id, event.target.value);
+                  }}
                 />
                 <button type="button" className={styles.deleteLaneButton} onClick={() => deleteLane(lane.id)}>
                   <Trash2 size={14} strokeWidth={2} aria-hidden="true" />
@@ -2475,10 +2561,10 @@ export function BoardShell({ embeddedLaneId, embeddedLeadId, embeddedLeadName, o
                             <div className={styles.taskFooter}>
                               <div className={styles.taskFooterActions}>
                                 <button type="button" className={styles.taskIconAction} onClick={() => deleteTask(lane.id, task.id)} aria-label="Delete task" title="Delete task">
-                                  <Trash2 size={16} strokeWidth={2} aria-hidden="true" />
+                                  <Trash2 size={12} strokeWidth={2} aria-hidden="true" />
                                 </button>
                                 <button type="button" className={styles.taskIconAction} onClick={() => startEditingTask(lane.id, task.id)} aria-label="Edit task" title="Edit task">
-                                  <Pencil size={16} strokeWidth={2} aria-hidden="true" />
+                                  <Pencil size={12} strokeWidth={2} aria-hidden="true" />
                                 </button>
                                 <label
                                   className={`${styles.taskStatusControl} ${

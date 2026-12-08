@@ -1,20 +1,21 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Copy } from "lucide-react";
+import { ArrowLeft, Copy, Trash2 } from "lucide-react";
 import styles from "./crm-shell.module.css";
 import { AddressAutocomplete } from "./address-autocomplete";
-import { useAuth } from "../contexts/AuthContext";
 import { LeadResources } from "./lead-resources";
 import {
   createLead as createLeadRequest,
   createLeadCompany,
   createLeadFile,
+  createTaskProject,
+  deleteTaskProject,
   getTaskBoard,
   type LeadCompanyRecord,
   type LeadFileRecord,
-  type TaskBoardLane,
+  type TaskProject,
 } from "../lib/crm-api";
 import { compressImageFile } from "../lib/image-compression";
 
@@ -55,8 +56,6 @@ function getTodayDate() {
 }
 
 export function CrmShell() {
-  const auth = useAuth();
-  const [taskLanes, setTaskLanes] = useState<TaskBoardLane[]>([]);
   const [isLeadModalOpen, setIsLeadModalOpen] = useState(false);
   const [leadForm, setLeadForm] = useState(emptyForm);
   const [leadCompanies, setLeadCompanies] = useState<LeadCompanyRecord[]>([]);
@@ -64,72 +63,62 @@ export function CrmShell() {
   const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null);
   const [copyFeedback, setCopyFeedback] = useState<string | null>(null);
   const [photoFeedback, setPhotoFeedback] = useState<string | null>(null);
+  const [projects, setProjects] = useState<TaskProject[]>([]);
+  const [newProjectTitle, setNewProjectTitle] = useState("");
+  const [isSavingProject, setIsSavingProject] = useState(false);
+  const [projectFeedback, setProjectFeedback] = useState<string | null>(null);
 
   useEffect(() => {
     let isMounted = true;
 
-    async function loadTaskBoard() {
-      if (!auth.isAuthenticated) {
-        return;
-      }
-
-      try {
-        const response = await getTaskBoard();
-
-        if (isMounted) {
-          setTaskLanes(response.lanes);
-        }
-      } catch (error) {
-        console.warn("[crm-shell] failed to load task board summary:", error);
-
-        if (isMounted) {
-          setTaskLanes([]);
-        }
-      }
-    }
-
-    void loadTaskBoard();
+    void getTaskBoard()
+      .then((response) => {
+        if (isMounted) setProjects(response.projects);
+      })
+      .catch((error) => {
+        console.warn("[crm-shell] failed to load task projects:", error);
+        if (isMounted) setProjectFeedback("We could not load task projects yet.");
+      });
 
     return () => {
       isMounted = false;
     };
-  }, [auth.isAuthenticated]);
+  }, []);
 
-  const laneSummaries = useMemo(
-    () =>
-      taskLanes.map((lane) => ({
-        stage: lane.title,
-        count: lane.tasks.length,
-      })),
-    [taskLanes]
-  );
+  async function addTaskProject(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const title = newProjectTitle.trim();
+    if (!title || isSavingProject) return;
 
-  const openTaskChart = useMemo(() => {
-    const counts = new Map<string, number>();
-
-    for (const lane of taskLanes) {
-      for (const task of lane.tasks) {
-        const isDoneLane = lane.title.trim().toLowerCase() === "done";
-        const isDoneTask = task.status === "done";
-
-        if (isDoneLane || isDoneTask) {
-          continue;
-        }
-
-        const key = task.title.trim() || "Untitled service";
-        counts.set(key, (counts.get(key) ?? 0) + 1);
-      }
+    setIsSavingProject(true);
+    setProjectFeedback(null);
+    try {
+      const response = await createTaskProject(title);
+      setProjects((current) => [...current, response.project]);
+      setNewProjectTitle("");
+    } catch (error) {
+      console.warn("[crm-shell] failed to create task project:", error);
+      setProjectFeedback(error instanceof Error ? error.message : "We could not create this task project yet.");
+    } finally {
+      setIsSavingProject(false);
     }
+  }
 
-    const items = Array.from(counts.entries())
-      .map(([title, count]) => ({ title, count }))
-      .sort((left, right) => right.count - left.count || left.title.localeCompare(right.title))
-      .slice(0, 8);
+  async function removeTaskProject(project: TaskProject) {
+    if (projects.length === 1 || !window.confirm(`Delete “${project.title}” and all of its lanes and tasks?`)) return;
 
-    const maxCount = items.reduce((highest, item) => Math.max(highest, item.count), 1);
-
-    return { items, maxCount };
-  }, [taskLanes]);
+    setIsSavingProject(true);
+    setProjectFeedback(null);
+    try {
+      await deleteTaskProject(project.id);
+      setProjects((current) => current.filter((item) => item.id !== project.id));
+    } catch (error) {
+      console.warn("[crm-shell] failed to delete task project:", error);
+      setProjectFeedback(error instanceof Error ? error.message : "We could not delete this task project yet.");
+    } finally {
+      setIsSavingProject(false);
+    }
+  }
 
   function openLeadModal() {
     setLeadForm((current) => ({ ...current, createdAt: current.createdAt || getTodayDate() }));
@@ -265,6 +254,12 @@ export function CrmShell() {
   return (
     <>
       <main className={styles.page}>
+        <nav className={styles.globalNav} aria-label="Primary navigation">
+          <Link href="/dashboard" className={styles.backLink}>
+            <ArrowLeft size={16} aria-hidden="true" />
+            Dashboard
+          </Link>
+        </nav>
         <header className={styles.header}>
           <div>
             <p className={styles.eyebrow}>Client Operations</p>
@@ -272,63 +267,39 @@ export function CrmShell() {
             <p className={styles.copy}>
               Track the tax workflow from first contact through filing readiness.
             </p>
-            <p className={styles.copy}>
-              Signed in as {auth.user?.email ?? auth.user?.firstName ?? "office user"}.
-            </p>
-          </div>
-
-          <div className={styles.actions}>
-            <Link href="/dashboard">Dashboard</Link>
-            <Link href="/atendimento/whatsapp">Atendimento</Link>
-            <Link href="/crm/tasks" className={styles.toolsButton}>
-              Tasks
-            </Link>
           </div>
         </header>
 
-        {laneSummaries.length > 0 ? (
-          <section className={styles.overviewSection}>
-            <div className={styles.pipelineSection}>
-              {laneSummaries.map((item) => (
-                <article key={item.stage} className={styles.pipelineCard}>
-                  <span>{item.stage}</span>
-                  <strong>{item.count}</strong>
-                </article>
-              ))}
+        <section className={styles.projectSection} aria-labelledby="task-projects-title">
+          <div className={styles.projectSectionHeader}>
+            <div>
+              <p className={styles.eyebrow}>Task organization</p>
+              <h2 id="task-projects-title">Task projects</h2>
+              <p>Choose a project to manage its lanes and tasks.</p>
             </div>
+            <form className={styles.projectCreateForm} onSubmit={addTaskProject}>
+              <input value={newProjectTitle} onChange={(event) => setNewProjectTitle(event.target.value)} placeholder="New project name" aria-label="New task project name" />
+              <button type="submit" disabled={isSavingProject || !newProjectTitle.trim()}>
+                {isSavingProject ? "Saving..." : "Create project"}
+              </button>
+            </form>
+          </div>
 
-            <article className={styles.chartCard}>
-              <div className={styles.chartHeader}>
-                <div>
-                  <p className={styles.eyebrow}>Open services</p>
-                  <h2>Tasks by service</h2>
+          <div className={styles.projectList}>
+            {projects.map((project) => (
+              <article key={project.id} className={styles.projectCard}>
+                <strong>{project.title}</strong>
+                <div className={styles.projectCardActions}>
+                  <Link href={`/crm/tasks?projectId=${encodeURIComponent(project.id)}`}>Open tasks</Link>
+                  <button type="button" onClick={() => void removeTaskProject(project)} disabled={isSavingProject || projects.length === 1} aria-label={`Delete ${project.title}`} title={projects.length === 1 ? "Create another project before deleting this one" : `Delete ${project.title}`}>
+                    <Trash2 size={14} aria-hidden="true" />
+                  </button>
                 </div>
-                <span>{openTaskChart.items.reduce((total, item) => total + item.count, 0)} open tasks</span>
-              </div>
-
-              {openTaskChart.items.length > 0 ? (
-                <div className={styles.chartBars}>
-                  {openTaskChart.items.map((item, index) => (
-                    <div key={`${item.title}-${index}`} className={styles.chartBarItem}>
-                      <div className={styles.chartBarValue}>{item.count}</div>
-                      <div className={styles.chartBarTrack}>
-                        <div
-                          className={styles.chartBarFill}
-                          style={{ height: `${Math.max((item.count / openTaskChart.maxCount) * 100, 14)}%` }}
-                        />
-                      </div>
-                      <div className={styles.chartBarLabel} title={item.title}>
-                        {item.title}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <p className={styles.copy}>No open tasks yet. As soon as the team creates active tasks, this chart will show the service mix.</p>
-              )}
-            </article>
-          </section>
-        ) : null}
+              </article>
+            ))}
+          </div>
+          {projectFeedback ? <p className={styles.projectFeedback}>{projectFeedback}</p> : null}
+        </section>
 
         {feedbackMessage ? <p className={styles.copy}>{feedbackMessage}</p> : null}
       </main>
