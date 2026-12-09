@@ -842,6 +842,30 @@ export function getWhatsAppConversations() {
   return whatsappRequest<{ conversations: WhatsAppConversation[] }>("/whatsapp/conversations");
 }
 
+export type WhatsAppOnboardingConfig = {
+  enabled: boolean;
+  appId: string;
+  configId: string;
+  graphApiVersion: string;
+};
+
+export function getWhatsAppOnboardingConfig() {
+  return whatsappRequest<WhatsAppOnboardingConfig>("/whatsapp/onboarding");
+}
+
+export function completeWhatsAppOnboarding(input: {
+  code: string;
+  wabaId: string;
+  phoneNumberId: string;
+  businessId?: string | null;
+  event?: string | null;
+}) {
+  return whatsappRequest<{ connected: boolean; wabaId: string; phoneNumberId: string; sync: Record<string, unknown> }>("/whatsapp/onboarding", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
 export function waitWhatsAppConversationUpdates(since: string | null) {
   const query = since ? `?since=${encodeURIComponent(since)}` : "";
   return whatsappRequest<{ changed: boolean; lastMessageAt: string | null }>(`/whatsapp/updates${query}`);

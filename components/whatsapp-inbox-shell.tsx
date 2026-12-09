@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Archive, Bot, Check, CheckCheck, ChevronLeft, CircleAlert, Download, FileText, ImagePlus, LoaderCircle, MessageCircle, MoreHorizontal, Paperclip, Phone, RefreshCw, Reply, Search, Send, Smile, Star, Tag, Trash2, UserRound, Volume2, X } from "lucide-react";
-import { assignWhatsAppConversation, claimWhatsAppConversation, createLeadFile, createWhatsAppMediaUpload, createWhatsAppQuickReply, deleteWhatsAppConversation, deleteWhatsAppMessage, deleteWhatsAppQuickReply, getWhatsAppConversation, getWhatsAppConversations, getWhatsAppMedia, getWhatsAppQuickReplies, getWorkspaceAccessUsers, inviteWorkspaceUser, releaseWhatsAppConversationToAi, removeWorkspaceAccessUser, resolveWhatsAppConversation, sendWhatsAppMedia, sendWhatsAppMessage, toggleWhatsAppConversationArchive, toggleWhatsAppConversationPriority, toggleWhatsAppConversationStar, waitWhatsAppConversationUpdates, type WhatsAppAutomationLog, type WhatsAppConversation, type WhatsAppMessage, type WhatsAppQuickReply, type WorkspaceAccessUser } from "../lib/crm-api";
+import { assignWhatsAppConversation, claimWhatsAppConversation, completeWhatsAppOnboarding, createLeadFile, createWhatsAppMediaUpload, createWhatsAppQuickReply, deleteWhatsAppConversation, deleteWhatsAppMessage, deleteWhatsAppQuickReply, getWhatsAppConversation, getWhatsAppConversations, getWhatsAppMedia, getWhatsAppOnboardingConfig, getWhatsAppQuickReplies, getWorkspaceAccessUsers, inviteWorkspaceUser, releaseWhatsAppConversationToAi, removeWorkspaceAccessUser, resolveWhatsAppConversation, sendWhatsAppMedia, sendWhatsAppMessage, toggleWhatsAppConversationArchive, toggleWhatsAppConversationPriority, toggleWhatsAppConversationStar, waitWhatsAppConversationUpdates, type WhatsAppAutomationLog, type WhatsAppConversation, type WhatsAppMessage, type WhatsAppQuickReply, type WhatsAppOnboardingConfig, type WorkspaceAccessUser } from "../lib/crm-api";
 import styles from "./whatsapp-inbox-shell.module.css";
 import overrideStyles from "./whatsapp-inbox-overrides.module.css";
 import { WhatsAppCrmPanel } from "./whatsapp-crm-panel";
@@ -81,6 +81,95 @@ function QuickReplyDock({ onInsert }: { onInsert: (body: string) => void }) {
   async function add(event: React.FormEvent) { event.preventDefault(); if (!title.trim() || !body.trim()) return; setBusy(true); try { const response = await createWhatsAppQuickReply(title.trim(), body.trim()); setReplies((current) => [...current, response.quickReply]); setTitle(""); setBody(""); setModalOpen(false); setError(null); } catch (addError) { setError(addError instanceof Error ? addError.message : "Não foi possível salvar a resposta rápida."); } finally { setBusy(false); } }
   async function remove(reply: WhatsAppQuickReply) { if (!window.confirm(`Excluir a resposta “${reply.title}”?`)) return; setBusy(true); try { await deleteWhatsAppQuickReply(reply.id); setReplies((current) => current.filter((item) => item.id !== reply.id)); } catch (deleteError) { setError(deleteError instanceof Error ? deleteError.message : "Não foi possível excluir a resposta rápida."); } finally { setBusy(false); } }
   return <div className={styles.quickReplyDock}><button type="button" className={styles.quickReplyTrigger} onClick={() => setOpen((value) => !value)} title="Abrir respostas rápidas"><MessageCircle size={15} /> Respostas rápidas</button>{open ? <div className={`${styles.quickReplyMenu} ${overrideStyles.quickReplyMenu}`}><div className={styles.quickReplyMenuHeader}><strong>Mensagens prontas</strong><button type="button" onClick={() => setModalOpen(true)}>＋ Add</button></div>{replies.length === 0 ? <p className={styles.quickReplyEmpty}>Nenhuma mensagem cadastrada.</p> : replies.map((reply) => <div className={styles.quickReplyItem} key={reply.id}><button type="button" onClick={() => { onInsert(reply.body); setOpen(false); }}>{reply.title}<span>{reply.body}</span></button><button type="button" className={styles.deleteReply} onClick={() => void remove(reply)} disabled={busy} title={`Excluir ${reply.title}`}><Trash2 size={14} /></button></div>)}{error ? <small className={styles.inlineError}>{error}</small> : null}</div> : null}{modalOpen ? <div className={styles.modalBackdrop} onClick={() => setModalOpen(false)}><form className={styles.modalCard} onSubmit={add} onClick={(event) => event.stopPropagation()}><button type="button" className={styles.modalClose} onClick={() => setModalOpen(false)} aria-label="Fechar popup">×</button><h3>Adicionar resposta rápida</h3><p>Escreva uma mensagem que poderá ser revisada e usada nos atendimentos.</p><input value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Nome da mensagem" maxLength={120} required /><textarea value={body} onChange={(event) => setBody(event.target.value)} placeholder="Texto da mensagem" maxLength={4096} rows={6} required /><button type="submit" disabled={busy}>{busy ? "Salvando…" : "Salvar mensagem"}</button></form></div> : null}</div>;
+}
+
+type FacebookLoginResponse = { authResponse?: { code?: string } };
+type FacebookSdk = { init: (options: { appId: string; autoLogAppEvents: boolean; xfbml: boolean; version: string }) => void; login: (callback: (response: FacebookLoginResponse) => void, options: Record<string, unknown>) => void };
+type SignupSession = { waba_id?: string; phone_number_id?: string; business_id?: string };
+
+declare global {
+  interface Window { FB?: FacebookSdk; fbAsyncInit?: () => void; }
+}
+
+function WhatsAppOnboardingButton() {
+  const [config, setConfig] = useState<WhatsAppOnboardingConfig | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const sessionRef = useRef<SignupSession | null>(null);
+  const codeRef = useRef<string | null>(null);
+  const finishingRef = useRef(false);
+
+  useEffect(() => {
+    void getWhatsAppOnboardingConfig().then(setConfig).catch(() => setConfig(null));
+  }, []);
+
+  useEffect(() => {
+    if (!config?.enabled || !config.appId) return;
+    const initialize = () => window.FB?.init({ appId: config.appId, autoLogAppEvents: true, xfbml: true, version: config.graphApiVersion });
+    if (window.FB) { initialize(); return; }
+    const existing = document.querySelector<HTMLScriptElement>("script[data-meta-facebook-sdk]");
+    if (existing) { existing.addEventListener("load", initialize, { once: true }); return () => existing.removeEventListener("load", initialize); };
+    window.fbAsyncInit = initialize;
+    const script = document.createElement("script");
+    script.async = true; script.defer = true; script.crossOrigin = "anonymous"; script.src = "https://connect.facebook.net/en_US/sdk.js"; script.dataset.metaFacebookSdk = "true";
+    document.body.appendChild(script);
+    return () => { if (window.fbAsyncInit === initialize) window.fbAsyncInit = undefined; };
+  }, [config]);
+
+  async function finishIfReady() {
+    const session = sessionRef.current;
+    const code = codeRef.current;
+    if (!session?.waba_id || !session.phone_number_id || !code || finishingRef.current) return;
+    finishingRef.current = true;
+    setBusy(true);
+    setNotice("Concluindo a conexão segura com a Meta…");
+    try {
+      await completeWhatsAppOnboarding({ code, wabaId: session.waba_id, phoneNumberId: session.phone_number_id, businessId: session.business_id, event: "FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING" });
+      setNotice("WhatsApp conectado. Mantenha o aplicativo do celular aberto enquanto a sincronização termina.");
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Não foi possível concluir a conexão do WhatsApp.");
+    } finally {
+      setBusy(false);
+      finishingRef.current = false;
+    }
+  }
+
+  useEffect(() => {
+    if (!config?.enabled) return;
+    const onMessage = (event: MessageEvent) => {
+      if (!event.origin.endsWith("facebook.com")) return;
+      try {
+        const data = typeof event.data === "string" ? JSON.parse(event.data) : event.data;
+        if (data?.type !== "WA_EMBEDDED_SIGNUP") return;
+        const session = data.data as SignupSession | undefined;
+        if (session) sessionRef.current = session;
+        void finishIfReady();
+      } catch {
+        // Ignore unrelated postMessage payloads from the Meta popup.
+      }
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  });
+
+  function launch() {
+    if (!config || !window.FB) { setNotice("A janela de conexão ainda está carregando. Tente novamente em alguns segundos."); return; }
+    setNotice(null); sessionRef.current = null; codeRef.current = null;
+    window.FB.login((response) => {
+      const code = response.authResponse?.code;
+      if (!code) { setNotice("A conexão foi cancelada ou não retornou autorização."); return; }
+      codeRef.current = code;
+      void finishIfReady();
+    }, {
+      config_id: config.configId,
+      response_type: "code",
+      override_default_response_type: true,
+      extras: { setup: {}, featureType: "whatsapp_business_app_onboarding", sessionInfoVersion: "3" },
+    });
+  }
+
+  if (!config?.enabled) return null;
+  return <div className={styles.onboardingDock}><button type="button" className={styles.connectWhatsAppButton} onClick={launch} disabled={busy} title="Conectar o número do WhatsApp Business ao CRM mantendo o app do celular">{busy ? <LoaderCircle size={15} className={styles.spin} /> : <MessageCircle size={15} />} {busy ? "Conectando…" : "Conectar WhatsApp"}</button>{notice ? <small>{notice}</small> : null}</div>;
 }
 
 function WhatsAppMedia({ message, onImageClick }: { message: WhatsAppMessage; onImageClick?: (message: WhatsAppMessage, src: string) => void }) {
@@ -197,7 +286,7 @@ export function WhatsAppInboxShell() {
 
   const visibleConversations = conversations.filter((conversation) => { const query = search.trim().toLowerCase(); return !query || conversation.contact.name.toLowerCase().includes(query) || conversation.contact.phone.includes(query); });
   return <main className={styles.page}>
-    <header className={styles.topbar}><div className={styles.channelTabs}><Link href="/dashboard" className={styles.back}><ChevronLeft size={16} /> Dashboard</Link><button type="button" className={styles.tabActive}>Todas as mensagens <span>{conversations.length}</span></button><button type="button" className={styles.tab}>Messenger</button><button type="button" className={styles.tab}>Instagram</button><button type="button" className={styles.tab}>WhatsApp <span>{conversations.length}</span></button></div><button type="button" onClick={() => void loadConversations()} className={styles.refresh} disabled={loading}><RefreshCw size={15} /> Atualizar</button></header>
+    <header className={styles.topbar}><div className={styles.channelTabs}><Link href="/dashboard" className={styles.back}><ChevronLeft size={16} /> Dashboard</Link><button type="button" className={styles.tabActive}>Todas as mensagens <span>{conversations.length}</span></button><button type="button" className={styles.tab}>Messenger</button><button type="button" className={styles.tab}>Instagram</button><button type="button" className={styles.tab}>WhatsApp <span>{conversations.length}</span></button></div><div className={styles.topbarActions}><WhatsAppOnboardingButton /><button type="button" onClick={() => void loadConversations()} className={styles.refresh} disabled={loading}><RefreshCw size={15} /> Atualizar</button></div></header>
     {error ? <p className={styles.error}><CircleAlert size={16} /> {error}<button type="button" onClick={() => setError(null)}><X size={14} /></button></p> : null}
     <section className={`${styles.workspace} ${showDetails ? "" : styles.detailsClosed}`}>
       <aside className={styles.list}><div className={styles.searchRow}><div className={styles.searchBox}><Search size={16} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Pesquisar" /></div><button type="button" className={styles.squareButton} aria-label="Nova mensagem"><MessageCircle size={17} /></button><button type="button" className={styles.manageButton}><Tag size={15} /> Gerenciar</button></div><div className={styles.filters}><button type="button" className={styles.filterActive}>Não lidas</button><button type="button">Prioridade</button><button type="button">Respostas a anúncios</button><button type="button" aria-label="Filtros"><MoreHorizontal size={16} /></button></div><div className={styles.inboxNotice}><Star size={15} /><div><strong>Do more with messaging</strong><a href="#more">Ver mais</a></div><X size={16} /></div><div className={styles.conversationList}>{loading ? <p className={styles.placeholder}>Carregando conversas…</p> : null}{!loading && visibleConversations.length === 0 ? <p className={styles.placeholder}>Ainda não há mensagens neste canal.</p> : null}{visibleConversations.map((conversation) => <button key={conversation.id} type="button" onClick={() => void selectConversation(conversation)} className={`${styles.conversation} ${selected?.id === conversation.id ? styles.active : ""}`} style={{ "--responsible-color": responsibleColor(workspaceUsers.find((user) => user.id === conversation.assignedTo)) } as Record<string, string>}><span className={styles.avatar}>{initials(conversation.contact.name)}<i><MessageCircle size={10} /></i></span><span className={styles.conversationText}><strong>{conversation.contact.name}</strong><span className={`${styles.automationBadge} ${conversation.needsHuman ? styles.automationHuman : conversation.lockedBy === "human" ? styles.automationHuman : conversation.lockedBy === "app" ? styles.automationApp : styles.automationAi}`}>{conversation.needsHuman ? "PRECISA HUMANO" : conversation.lockedBy === "human" ? "HUMANO" : conversation.lockedBy === "app" ? "APP" : "IA"}</span><span>{conversation.lastMessage || "Nenhuma mensagem ainda"}</span></span><time>{formatTime(conversation.lastMessageAt)}</time></button>)}</div></aside>
