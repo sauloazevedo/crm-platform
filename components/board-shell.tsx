@@ -71,6 +71,7 @@ type Task = {
   id: string;
   title: string;
   createdAt?: string | null;
+  sortOrder?: number | null;
   notes: string;
   leadId?: string | null;
   leadName?: string | null;
@@ -376,14 +377,25 @@ function normalizeBoard(lanes: Lane[]): Lane[] {
     .filter((lane) => !legacyStarterLaneIds.has(lane.id))
     .map((lane) => ({
       ...lane,
-      tasks: lane.tasks.map((task) => ({
-        ...task,
-        createdAt: task.createdAt ?? getTodayDate(),
-        status: normalizeTaskStatus(task.status),
-        hidden: task.hidden === true,
-        walletItems: task.walletItems ?? [],
-        installments: task.installments ?? [],
-      })),
+      tasks: lane.tasks
+        .map((task) => ({
+          ...task,
+          createdAt: task.createdAt ?? getTodayDate(),
+          status: normalizeTaskStatus(task.status),
+          hidden: task.hidden === true,
+          walletItems: task.walletItems ?? [],
+          installments: task.installments ?? [],
+        }))
+        .sort((left, right) => {
+          const leftOrder = Number.isFinite(left.sortOrder) ? Number(left.sortOrder) : -1;
+          const rightOrder = Number.isFinite(right.sortOrder) ? Number(right.sortOrder) : -1;
+
+          if (leftOrder !== rightOrder) {
+            return leftOrder - rightOrder;
+          }
+
+          return Date.parse(String(right.createdAt)) - Date.parse(String(left.createdAt));
+        }),
     }));
 }
 
@@ -414,6 +426,7 @@ export function BoardShell({ embeddedLaneId, embeddedLeadId, embeddedLeadName, o
   const [taskSearchQuery, setTaskSearchQuery] = useState("");
   const [taskSearchStatus, setTaskSearchStatus] = useState<TaskStatusFilter>("all");
   const [selectedTaskIds, setSelectedTaskIds] = useState<string[]>([]);
+  const [selectedTaskCardId, setSelectedTaskCardId] = useState<string | null>(null);
   const [selectedLead, setSelectedLead] = useState<LeadRecord | null>(null);
   const [engagementLead, setEngagementLead] = useState<LeadRecord | null>(null);
   const [leadEditorForm, setLeadEditorForm] = useState<UpdateLeadInput>(emptyLeadEditor);
@@ -1864,7 +1877,8 @@ export function BoardShell({ embeddedLaneId, embeddedLeadId, embeddedLeadName, o
     const newTask: Task = {
       id: `task-${crypto.randomUUID()}`,
       title,
-      createdAt: draft.createdAt || getTodayDate(),
+      createdAt: new Date().toISOString(),
+      sortOrder: null,
       notes,
       leadId: draft.leadId || null,
       leadSearch: leadName || "",
@@ -1877,7 +1891,7 @@ export function BoardShell({ embeddedLaneId, embeddedLeadId, embeddedLeadName, o
       lane.id === laneId
         ? {
             ...lane,
-            tasks: [...lane.tasks, newTask],
+            tasks: [newTask, ...lane.tasks],
           }
         : lane
     );
@@ -1942,6 +1956,10 @@ export function BoardShell({ embeddedLaneId, embeddedLeadId, embeddedLeadName, o
   }
 
   function deleteTask(laneId: string, taskId: string) {
+    if (!window.confirm("Tem certeza de que deseja deletar este card?")) {
+      return;
+    }
+
     const nextLanes = lanes.map((lane) =>
       lane.id === laneId ? { ...lane, tasks: lane.tasks.filter((task) => task.id !== taskId) } : lane
     );
@@ -2292,7 +2310,14 @@ export function BoardShell({ embeddedLaneId, embeddedLeadId, embeddedLeadName, o
   }
 
   return (
-    <main className={`${styles.page} ${embeddedLaneId || embeddedLeadId ? styles.embeddedPage : ""}`}>
+    <main
+      className={`${styles.page} ${embeddedLaneId || embeddedLeadId ? styles.embeddedPage : ""}`}
+      onClick={(event) => {
+        if (!(event.target as HTMLElement).closest(`.${styles.taskCard}`)) {
+          setSelectedTaskCardId(null);
+        }
+      }}
+    >
       <nav className={styles.globalNav} aria-label="Primary navigation">
         <Link href="/crm" className={styles.dashboardNavButton}>
           <ArrowLeft size={16} aria-hidden="true" />
@@ -2475,8 +2500,11 @@ export function BoardShell({ embeddedLaneId, embeddedLeadId, embeddedLeadName, o
                     return (
                       <div
                         key={task.id}
-                        className={styles.taskCard}
+                        className={`${styles.taskCard} ${selectedTaskCardId === task.id ? styles.taskCardSelected : ""}`}
                         draggable
+                        onClick={() =>
+                          setSelectedTaskCardId((current) => (current === task.id ? null : task.id))
+                        }
                         onDragStart={(event) => {
                           event.stopPropagation();
                           event.dataTransfer.effectAllowed = "move";
@@ -2560,7 +2588,16 @@ export function BoardShell({ embeddedLaneId, embeddedLeadId, embeddedLeadName, o
                             ) : null}
                             <div className={styles.taskFooter}>
                               <div className={styles.taskFooterActions}>
-                                <button type="button" className={styles.taskIconAction} onClick={() => deleteTask(lane.id, task.id)} aria-label="Delete task" title="Delete task">
+                                <button
+                                  type="button"
+                                  className={styles.taskIconAction}
+                                  onClick={(event) => {
+                                    event.stopPropagation();
+                                    deleteTask(lane.id, task.id);
+                                  }}
+                                  aria-label="Delete task"
+                                  title="Delete task"
+                                >
                                   <Trash2 size={12} strokeWidth={2} aria-hidden="true" />
                                 </button>
                                 <button type="button" className={styles.taskIconAction} onClick={() => startEditingTask(lane.id, task.id)} aria-label="Edit task" title="Edit task">
@@ -2602,7 +2639,15 @@ export function BoardShell({ embeddedLaneId, embeddedLeadId, embeddedLeadName, o
       </section>
 
       {activeTaskModalLaneId ? (
-        <div className={styles.modalOverlay} data-embedded-task-modal="true" onClick={closeTaskModal}>
+        <div
+          className={styles.modalOverlay}
+          data-embedded-task-modal="true"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) {
+              closeTaskModal();
+            }
+          }}
+        >
           <aside className={styles.taskModal} onClick={(event) => event.stopPropagation()}>
             <div className={styles.modalHeader}>
               <div>
@@ -2806,7 +2851,14 @@ export function BoardShell({ embeddedLaneId, embeddedLeadId, embeddedLeadName, o
       ) : null}
 
       {editingTask ? (
-        <div className={styles.modalOverlay} onClick={closeTaskEditModal}>
+        <div
+          className={styles.modalOverlay}
+          onClick={(event) => {
+            if (event.target === event.currentTarget) {
+              closeTaskEditModal();
+            }
+          }}
+        >
           <aside className={styles.taskEditModal} onClick={(event) => event.stopPropagation()}>
             <div className={styles.modalHeader}>
               <div>
