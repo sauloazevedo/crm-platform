@@ -173,6 +173,53 @@ export type LeadInvoiceRecord = LeadInvoiceInput & {
   updatedAt?: string | null;
 };
 
+export type WalletBillStatus = InvoiceStatus;
+
+export type WalletBillInstallment = {
+  id: string;
+  billId: string;
+  amount: number;
+  dueDate?: string | null;
+  status: InstallmentStatus;
+  paidAt?: string | null;
+  paymentMethod?: string | null;
+  notes?: string | null;
+};
+
+export type WalletBillCatalogTask = {
+  id: string;
+  title: string;
+  leadId?: string | null;
+  leadName?: string | null;
+  walletItems?: Array<{ id: string; description: string; cost: number; revenue: number }>;
+};
+
+export type WalletBill = {
+  id: string;
+  title: string;
+  amount: number;
+  status: WalletBillStatus;
+  dueDate?: string | null;
+  notes?: string | null;
+  leadIds: string[];
+  leads: Array<{ id: string; name: string }>;
+  taskIds: string[];
+  tasks: WalletBillCatalogTask[];
+  installments: WalletBillInstallment[];
+  createdAt?: string | null;
+  updatedAt?: string | null;
+};
+
+export type WalletBillInput = {
+  title: string;
+  amount: number;
+  status?: WalletBillStatus;
+  dueDate?: string;
+  notes?: string;
+  leadIds?: string[];
+  taskIds?: string[];
+};
+
 export type TaskInstallment = {
   id: string;
   amount: number;
@@ -1109,6 +1156,118 @@ export async function deleteLeadInstallment(
 
   if (!response.ok) {
     throw new Error(await readApiError(response, `Failed to delete installment: ${response.status}`));
+  }
+
+  return response.json();
+}
+
+export async function getWalletBills(): Promise<{
+  bills: WalletBill[];
+  catalog: { leads: Array<{ id: string; name: string }>; tasks: WalletBillCatalogTask[] };
+}> {
+  const headers = await getAuthHeaders({ includeJsonContentType: true });
+  const response = await fetch(`${getApiBaseUrl()}/wallet/bills`, {
+    method: "GET",
+    headers: headers ?? { "Content-Type": "application/json" },
+  });
+
+  if (!response.ok) {
+    throw new Error(await readApiError(response, `Failed to fetch wallet bills: ${response.status}`));
+  }
+
+  return response.json();
+}
+
+export async function createWalletBill(input: WalletBillInput): Promise<{ bill: WalletBill }> {
+  const headers = await getAuthHeaders({ includeJsonContentType: true });
+  const response = await fetch(`${getApiBaseUrl()}/wallet/bills`, {
+    method: "POST",
+    headers: headers ?? { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+
+  if (!response.ok) {
+    throw new Error(await readApiError(response, `Failed to create wallet bill: ${response.status}`));
+  }
+
+  return response.json();
+}
+
+export async function updateWalletBill(billId: string, input: WalletBillInput): Promise<{ bill: WalletBill }> {
+  const headers = await getAuthHeaders({ includeJsonContentType: true });
+  const response = await fetch(`${getApiBaseUrl()}/wallet/bills/${billId}`, {
+    method: "PATCH",
+    headers: headers ?? { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+
+  if (!response.ok) {
+    throw new Error(await readApiError(response, `Failed to update wallet bill: ${response.status}`));
+  }
+
+  return response.json();
+}
+
+export async function deleteWalletBill(billId: string): Promise<{ id: string }> {
+  const headers = await getAuthHeaders({ includeJsonContentType: true });
+  const response = await fetch(`${getApiBaseUrl()}/wallet/bills/${billId}`, {
+    method: "DELETE",
+    headers: headers ?? { "Content-Type": "application/json" },
+  });
+
+  if (!response.ok) {
+    throw new Error(await readApiError(response, `Failed to delete wallet bill: ${response.status}`));
+  }
+
+  return response.json();
+}
+
+export async function createWalletBillInstallment(
+  billId: string,
+  input: Omit<WalletBillInstallment, "id" | "billId">
+): Promise<{ installment: WalletBillInstallment }> {
+  const headers = await getAuthHeaders({ includeJsonContentType: true });
+  const response = await fetch(`${getApiBaseUrl()}/wallet/bills/${billId}/installments`, {
+    method: "POST",
+    headers: headers ?? { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+
+  if (!response.ok) {
+    throw new Error(await readApiError(response, `Failed to create bill installment: ${response.status}`));
+  }
+
+  return response.json();
+}
+
+export async function updateWalletBillInstallment(
+  billId: string,
+  installmentId: string,
+  input: Omit<WalletBillInstallment, "id" | "billId">
+): Promise<{ installment: WalletBillInstallment }> {
+  const headers = await getAuthHeaders({ includeJsonContentType: true });
+  const response = await fetch(`${getApiBaseUrl()}/wallet/bills/${billId}/installments/${installmentId}`, {
+    method: "PATCH",
+    headers: headers ?? { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+
+  if (!response.ok) {
+    throw new Error(await readApiError(response, `Failed to update bill installment: ${response.status}`));
+  }
+
+  return response.json();
+}
+
+export async function deleteWalletBillInstallment(billId: string, installmentId: string): Promise<{ id: string }> {
+  const headers = await getAuthHeaders({ includeJsonContentType: true });
+  const response = await fetch(`${getApiBaseUrl()}/wallet/bills/${billId}/installments/${installmentId}`, {
+    method: "DELETE",
+    headers: headers ?? { "Content-Type": "application/json" },
+  });
+
+  if (!response.ok) {
+    throw new Error(await readApiError(response, `Failed to delete bill installment: ${response.status}`));
   }
 
   return response.json();

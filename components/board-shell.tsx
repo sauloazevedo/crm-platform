@@ -2578,14 +2578,6 @@ export function BoardShell({ embeddedLaneId, embeddedLeadId, embeddedLeadName, o
                                 ) : null}
                               </div>
                             ) : null}
-                            {task.installments?.length ? (
-                              <div className={styles.taskInstallmentSummary}>
-                                <span>Installments</span>
-                                <strong>
-                                  {task.installments.filter((item) => item.status === "paid").length}/{task.installments.length} paid - {formatMoney(task.installments.filter((item) => item.status === "paid").reduce((sum, item) => sum + Number(item.amount || 0), 0))}
-                                </strong>
-                              </div>
-                            ) : null}
                             <div className={styles.taskFooter}>
                               <div className={styles.taskFooterActions}>
                                 <button
@@ -2827,14 +2819,6 @@ export function BoardShell({ embeddedLaneId, embeddedLeadId, embeddedLeadName, o
               onRemove: (itemId) => removeDraftWalletItem(activeTaskModalLaneId, itemId),
             })}
 
-            {renderInstallmentEditor({
-              items: laneDrafts[activeTaskModalLaneId]?.installments ?? [],
-              onAdd: () => addDraftInstallment(activeTaskModalLaneId),
-              onUpdate: (id, patch) => updateDraftInstallment(activeTaskModalLaneId, id, patch),
-              onRemove: (id) => removeDraftInstallment(activeTaskModalLaneId, id),
-              onTogglePaid: (id) => toggleDraftInstallmentPaid(activeTaskModalLaneId, id),
-            })}
-
             <button
               type="button"
               className={styles.addTaskButton}
@@ -3006,14 +2990,6 @@ export function BoardShell({ embeddedLaneId, embeddedLeadId, embeddedLeadName, o
               onUpdate: updateEditingWalletItem,
               onAdd: addEditingWalletItem,
               onRemove: removeEditingWalletItem,
-            })}
-
-            {renderInstallmentEditor({
-              items: editingTask.installments,
-              onAdd: addEditingInstallment,
-              onUpdate: updateEditingInstallment,
-              onRemove: removeEditingInstallment,
-              onTogglePaid: toggleEditingInstallmentPaid,
             })}
 
             <div className={styles.modalActionRow}>
@@ -3503,13 +3479,6 @@ export function BoardShell({ embeddedLaneId, embeddedLeadId, embeddedLeadName, o
                                 updateLeadTaskWalletItem(task.id, itemId, field, value),
                               onAdd: () => addLeadTaskWalletItem(task.id),
                               onRemove: (itemId) => removeLeadTaskWalletItem(task.id, itemId),
-                            })}
-                            {renderInstallmentEditor({
-                              items: draft.installments,
-                              onAdd: () => addLeadTaskInstallment(task.id),
-                              onUpdate: (id, patch) => updateLeadTaskInstallment(task.id, id, patch),
-                              onRemove: (id) => removeLeadTaskInstallment(task.id, id),
-                              onTogglePaid: (id) => toggleLeadTaskInstallmentPaid(task.id, id),
                             })}
                             <button type="button" onClick={() => saveLeadTaskUpdate(laneId, task.id)}>
                               Save changes

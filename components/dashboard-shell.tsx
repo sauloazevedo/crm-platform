@@ -37,6 +37,12 @@ const tools = [
     status: "New",
   },
   {
+    name: "Wallet",
+    href: "/wallet",
+    description: "Combine task services into Bills and manage installments.",
+    status: "New",
+  },
+  {
     name: "Smart Blog",
     href: "/blog",
     description: "Write, review, and publish articles for Smart Tax Returns.",
