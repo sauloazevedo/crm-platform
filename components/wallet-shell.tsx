@@ -274,7 +274,8 @@ export function WalletShell() {
     const draft = installmentDrafts[`${bill.id}:${installment.id}`] ?? { amount: String(installment.amount), dueDate: installment.dueDate ?? "" };
     setSavingInstallmentId(installment.id);
     try {
-      await saveInstallmentPatch(bill, installment, { amount: Number(draft.amount || 0), dueDate: draft.dueDate });
+      const normalizedAmount = Number(draft.amount.replace(",", ".").replace(/[^0-9.-]/g, "")) || 0;
+      await saveInstallmentPatch(bill, installment, { amount: normalizedAmount, dueDate: draft.dueDate });
     } finally {
       setSavingInstallmentId((current) => current === installment.id ? null : current);
     }
@@ -401,7 +402,7 @@ export function WalletShell() {
                   const draft = installmentDrafts[`${bill.id}:${installment.id}`] ?? { amount: String(installment.amount), dueDate: installment.dueDate ?? "" };
                   return <div key={installment.id} className={styles.walletInstallmentRow}>
                     <input className={styles.walletInstallmentDate} type="date" value={draft.dueDate} onChange={(event) => setInstallmentDrafts((current) => ({ ...current, [`${bill.id}:${installment.id}`]: { ...draft, dueDate: event.target.value } }))} />
-                    <input className={styles.walletInstallmentAmount} type="number" min="0" step="0.01" value={draft.amount} onChange={(event) => setInstallmentDrafts((current) => ({ ...current, [`${bill.id}:${installment.id}`]: { ...draft, amount: event.target.value } }))} />
+                    <input className={styles.walletInstallmentAmount} type="text" inputMode="decimal" value={draft.amount} onChange={(event) => setInstallmentDrafts((current) => ({ ...current, [`${bill.id}:${installment.id}`]: { ...draft, amount: event.target.value } }))} />
                     <button type="button" className={styles.walletSaveButton} disabled={savingInstallmentId === installment.id} onClick={() => void saveInstallment(bill, installment)}>{savingInstallmentId === installment.id ? "Saving…" : "Save"}</button>
                     <button type="button" onClick={() => void toggleInstallment(bill, installment)}>{installment.status === "paid" ? "Paid" : "Mark paid"}</button><button type="button" onClick={() => void removeInstallment(bill, installment)} aria-label="Delete installment"><Trash2 size={13} /></button>
                   </div>;
