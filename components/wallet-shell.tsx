@@ -57,6 +57,9 @@ function installmentPayload(installment: WalletBillInstallment) {
 
 export function WalletShell() {
   const [bills, setBills] = useState<WalletBill[]>([]);
+  const [billPage, setBillPage] = useState(1);
+  const [billPagination, setBillPagination] = useState({ page: 1, pageSize: 6, total: 0, totalPages: 1, hasNext: false });
+  const [usesServerPagination, setUsesServerPagination] = useState(false);
   const [catalog, setCatalog] = useState<{ leads: Array<{ id: string; name: string }>; tasks: WalletBillCatalogTask[] }>({ leads: [], tasks: [] });
   const [isLoading, setIsLoading] = useState(true);
   const [message, setMessage] = useState<string | null>(null);
@@ -72,11 +75,16 @@ export function WalletShell() {
   const [billTaskFilter, setBillTaskFilter] = useState("");
   const [installmentDrafts, setInstallmentDrafts] = useState<Record<string, { amount: string; dueDate: string }>>({});
 
-  async function loadBills() {
+  async function loadBills(page = billPage, filters = { name: billNameFilter, date: billDateFilter, task: billTaskFilter }) {
     try {
       setIsLoading(true);
-      const response = await getWalletBills();
+      const response = await getWalletBills(page, 6, filters);
       setBills(response.bills);
+      const hasServerPagination = Boolean(response.pagination);
+      setUsesServerPagination(hasServerPagination);
+      const nextPagination = response.pagination ?? { page, pageSize: 6, total: response.bills.length, totalPages: Math.max(1, Math.ceil(response.bills.length / 6)), hasNext: response.bills.length > page * 6 };
+      setBillPage(nextPagination.page);
+      setBillPagination(nextPagination);
       setInstallmentDrafts(Object.fromEntries(response.bills.flatMap((bill) => bill.installments.map((installment) => [
         `${bill.id}:${installment.id}`,
         { amount: String(installment.amount), dueDate: installment.dueDate ?? "" },
@@ -117,7 +125,7 @@ export function WalletShell() {
   }
 
   useEffect(() => {
-    void loadBills();
+    void loadBills(1);
   }, []);
 
   const suggestedAmount = useMemo(
@@ -144,6 +152,10 @@ export function WalletShell() {
       const matchesDate = !billDateFilter || String(bill.createdAt ?? "").slice(0, 10) === billDateFilter || String(bill.dueDate ?? "") === billDateFilter;
       return matchesName && matchesTask && matchesDate;
     });
+  const visibleBills = usesServerPagination
+    ? filteredBills
+    : filteredBills.slice((billPage - 1) * 6, billPage * 6);
+  const openBillsCount = visibleBills.filter((bill) => bill.status !== "paid" && bill.status !== "cancelled").length;
 
   function toggleId(value: string, values: string[], setter: (next: string[]) => void) {
     setter(values.includes(value) ? values.filter((item) => item !== value) : [...values, value]);
@@ -362,17 +374,16 @@ export function WalletShell() {
         </div>
       ) : null}
 
-      {isLoading ? <p className={styles.walletEmpty}>Loading Wallet…</p> : null}
-      {!isLoading && bills.length === 0 ? <p className={styles.walletEmpty}>No Bills yet. Create one from your existing task services.</p> : null}
-      {bills.length > 0 ? <div className={styles.walletFilters}>
-        <input value={billNameFilter} onChange={(event) => setBillNameFilter(event.target.value)} placeholder="Filter by Bill name" />
-        <input type="date" value={billDateFilter} onChange={(event) => setBillDateFilter(event.target.value)} aria-label="Filter Bills by date" />
-        <input value={billTaskFilter} onChange={(event) => setBillTaskFilter(event.target.value)} placeholder="Filter by task or lead" />
-      </div> : null}
-      {!isLoading && bills.length > 0 && filteredBills.length === 0 ? <p className={styles.walletEmpty}>No Bills match these filters.</p> : null}
-
-      <div className={styles.walletBillGrid}>
-        {filteredBills.map((bill) => {
+      {bills.length > 0 ? <section className={styles.walletBillListPanel}>
+        <div className={styles.walletBillListHeader}><strong>{openBillsCount} open {openBillsCount === 1 ? "Bill" : "Bills"}</strong><span>{isLoading ? "Loading Wallet…" : `${visibleBills.length} shown`}</span></div>
+        <div className={styles.walletFilters}>
+          <input value={billNameFilter} onChange={(event) => { const value = event.target.value; setBillNameFilter(value); setBillPage(1); void loadBills(1, { name: value, date: billDateFilter, task: billTaskFilter }); }} placeholder="Filter by Bill name" />
+          <input type="date" value={billDateFilter} onChange={(event) => { const value = event.target.value; setBillDateFilter(value); setBillPage(1); void loadBills(1, { name: billNameFilter, date: value, task: billTaskFilter }); }} aria-label="Filter Bills by date" />
+          <input value={billTaskFilter} onChange={(event) => { const value = event.target.value; setBillTaskFilter(value); setBillPage(1); void loadBills(1, { name: billNameFilter, date: billDateFilter, task: value }); }} placeholder="Filter by task or lead" />
+        </div>
+        {!isLoading && visibleBills.length === 0 ? <p className={styles.walletEmpty}>No Bills match these filters.</p> : null}
+        <div className={styles.walletBillGrid}>
+          {visibleBills.map((bill) => {
           const paid = billPaidAmount(bill);
           const serviceTotal = bill.tasks.reduce((sum, task) => sum + taskRevenue(task), 0);
           const isExpanded = expandedBillId === bill.id;
@@ -381,7 +392,7 @@ export function WalletShell() {
           const paymentTotal = bill.amount || bill.installments.reduce((sum, item) => sum + Number(item.amount || 0), 0);
           const paymentProgress = paymentTotal > 0 ? Math.min(100, Math.round((paid / paymentTotal) * 100)) : 0;
           const remainingInstallments = bill.installments.filter((item) => item.status !== "paid").length;
-          return (
+            return (
             <article key={bill.id} className={`${styles.walletBillCard} ${styles[`walletBillCard${paymentState[0].toUpperCase()}${paymentState.slice(1)}`]}`}>
               <div className={styles.walletBillSummary} onClick={() => toggleBillExpanded(bill.id)} role="button" tabIndex={0} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") toggleBillExpanded(bill.id); }}>
                 <div className={styles.walletBillHeader}>
@@ -410,8 +421,16 @@ export function WalletShell() {
               </div> : null}
             </article>
           );
-        })}
-      </div>
+          })}
+        </div>
+        <div className={styles.walletPagination}>
+          <button type="button" disabled={billPage <= 1} onClick={() => void loadBills(billPage - 1)}>Previous</button>
+          <span>Page {billPagination.page} of {billPagination.totalPages}</span>
+          <button type="button" disabled={usesServerPagination ? !billPagination.hasNext : billPage >= Math.ceil(filteredBills.length / 6)} onClick={() => void loadBills(billPage + 1)}>Next</button>
+        </div>
+      </section> : <section className={styles.walletBillListPanel}>
+        <p className={styles.walletEmpty}>{isLoading ? "Loading Wallet…" : "No Bills yet. Create one from your existing task services."}</p>
+      </section>}
     </section>
   );
 }

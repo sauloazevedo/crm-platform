@@ -1170,12 +1170,17 @@ export async function deleteLeadInstallment(
   return response.json();
 }
 
-export async function getWalletBills(): Promise<{
+export async function getWalletBills(page = 1, pageSize = 6, filters?: { name?: string; date?: string; task?: string }): Promise<{
   bills: WalletBill[];
   catalog: { leads: Array<{ id: string; name: string }>; tasks: WalletBillCatalogTask[] };
+  pagination: { page: number; pageSize: number; total: number; totalPages: number; hasNext: boolean };
 }> {
   const headers = await getAuthHeaders({ includeJsonContentType: true });
-  const response = await fetch(`${getApiBaseUrl()}/wallet/bills`, {
+  const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
+  if (filters?.name?.trim()) params.set("name", filters.name.trim());
+  if (filters?.date?.trim()) params.set("date", filters.date.trim());
+  if (filters?.task?.trim()) params.set("task", filters.task.trim());
+  const response = await fetch(`${getApiBaseUrl()}/wallet/bills?${params.toString()}`, {
     method: "GET",
     headers: headers ?? { "Content-Type": "application/json" },
   });
