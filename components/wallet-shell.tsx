@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { Plus, Trash2 } from "lucide-react";
 import {
   createWalletBill,
@@ -37,6 +38,12 @@ function billPaidAmount(bill: WalletBill) {
     .reduce((sum, item) => sum + Number(item.amount || 0), 0);
 }
 
+function billPaymentState(bill: WalletBill) {
+  if (bill.status === "paid") return "paid";
+  if (bill.status === "overdue" || bill.installments.some((item) => item.status === "overdue")) return "overdue";
+  return "open";
+}
+
 function installmentPayload(installment: WalletBillInstallment) {
   return {
     amount: installment.amount,
@@ -58,12 +65,22 @@ export function WalletShell() {
   const [amount, setAmount] = useState("");
   const [taskQuery, setTaskQuery] = useState("");
   const [selectedTaskIds, setSelectedTaskIds] = useState<string[]>([]);
+  const [expandedBillId, setExpandedBillId] = useState<string | null>(null);
+  const [savingInstallmentId, setSavingInstallmentId] = useState<string | null>(null);
+  const [billNameFilter, setBillNameFilter] = useState("");
+  const [billDateFilter, setBillDateFilter] = useState("");
+  const [billTaskFilter, setBillTaskFilter] = useState("");
+  const [installmentDrafts, setInstallmentDrafts] = useState<Record<string, { amount: string; dueDate: string }>>({});
 
   async function loadBills() {
     try {
       setIsLoading(true);
       const response = await getWalletBills();
       setBills(response.bills);
+      setInstallmentDrafts(Object.fromEntries(response.bills.flatMap((bill) => bill.installments.map((installment) => [
+        `${bill.id}:${installment.id}`,
+        { amount: String(installment.amount), dueDate: installment.dueDate ?? "" },
+      ]))));
       if (response.catalog.tasks.length > 0) {
         setCatalog(response.catalog);
       } else {
@@ -113,6 +130,20 @@ export function WalletShell() {
   );
   const selectedCost = selectedTasks.reduce((sum, task) => sum + taskCost(task), 0);
   const selectedRevenue = selectedTasks.reduce((sum, task) => sum + taskRevenue(task), 0);
+  const filteredBills = [...bills]
+    .sort((left, right) => {
+      const rightDate = Date.parse(String(right.createdAt ?? ""));
+      const leftDate = Date.parse(String(left.createdAt ?? ""));
+      return (Number.isFinite(rightDate) ? rightDate : 0) - (Number.isFinite(leftDate) ? leftDate : 0);
+    })
+    .filter((bill) => {
+      const normalizedName = billNameFilter.trim().toLocaleLowerCase();
+      const normalizedTask = billTaskFilter.trim().toLocaleLowerCase();
+      const matchesName = !normalizedName || bill.title.toLocaleLowerCase().includes(normalizedName);
+      const matchesTask = !normalizedTask || bill.tasks.some((task) => `${task.title} ${task.leadName ?? ""}`.toLocaleLowerCase().includes(normalizedTask));
+      const matchesDate = !billDateFilter || String(bill.createdAt ?? "").slice(0, 10) === billDateFilter || String(bill.dueDate ?? "") === billDateFilter;
+      return matchesName && matchesTask && matchesDate;
+    });
 
   function toggleId(value: string, values: string[], setter: (next: string[]) => void) {
     setter(values.includes(value) ? values.filter((item) => item !== value) : [...values, value]);
@@ -182,6 +213,7 @@ export function WalletShell() {
         notes: "",
       });
       setBills((current) => current.map((item) => item.id === bill.id ? { ...item, installments: [...item.installments, response.installment] } : item));
+      setInstallmentDrafts((current) => ({ ...current, [`${bill.id}:${response.installment.id}`]: { amount: String(response.installment.amount), dueDate: response.installment.dueDate ?? "" } }));
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "We could not add this installment.");
     }
@@ -201,6 +233,57 @@ export function WalletShell() {
     }
   }
 
+  async function saveInstallmentPatch(
+    bill: WalletBill,
+    installment: WalletBillInstallment,
+    patch: Partial<WalletBillInstallment>
+  ) {
+    setMessage(null);
+    const currentBill = bills.find((item) => item.id === bill.id) ?? bill;
+    const currentInstallment = currentBill.installments.find((item) => item.id === installment.id) ?? installment;
+    const nextInstallment = { ...currentInstallment, ...patch };
+    setBills((current) => current.map((item) => item.id === bill.id
+      ? { ...item, installments: item.installments.map((row) => row.id === installment.id ? nextInstallment : row) }
+      : item));
+
+    try {
+      const response = await updateWalletBill(bill.id, {
+        title: currentBill.title,
+        amount: currentBill.amount,
+        status: currentBill.status,
+        dueDate: currentBill.dueDate ?? "",
+        notes: currentBill.notes ?? "",
+        taskIds: currentBill.taskIds,
+        installments: currentBill.installments.map((row) => ({ id: row.id, ...installmentPayload(row.id === installment.id ? nextInstallment : row) })),
+      });
+      setBills((current) => current.map((item) => item.id === bill.id ? response.bill : item));
+      setInstallmentDrafts((current) => ({
+        ...current,
+        [`${bill.id}:${installment.id}`]: {
+          amount: String(nextInstallment.amount),
+          dueDate: nextInstallment.dueDate ?? "",
+        },
+      }));
+      setMessage("Installment saved.");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "We could not save this installment.");
+    }
+  }
+
+  async function saveInstallment(bill: WalletBill, installment: WalletBillInstallment) {
+    const draft = installmentDrafts[`${bill.id}:${installment.id}`] ?? { amount: String(installment.amount), dueDate: installment.dueDate ?? "" };
+    setSavingInstallmentId(installment.id);
+    try {
+      await saveInstallmentPatch(bill, installment, { amount: Number(draft.amount || 0), dueDate: draft.dueDate });
+    } finally {
+      setSavingInstallmentId((current) => current === installment.id ? null : current);
+    }
+  }
+
+  function toggleBillExpanded(billId: string) {
+    setExpandedBillId((current) => current === billId ? null : billId);
+  }
+
   async function removeInstallment(bill: WalletBill, installment: WalletBillInstallment) {
     if (!window.confirm("Delete this installment?")) return;
     try {
@@ -213,6 +296,7 @@ export function WalletShell() {
 
   return (
     <section className={styles.walletDashboard}>
+      <Link href="/dashboard" className={styles.walletBackButton}>← Dashboard</Link>
       <div className={styles.walletDashboardHeader}>
         <div>
           <p className={styles.headerEyebrow}>Collections</p>
@@ -279,21 +363,50 @@ export function WalletShell() {
 
       {isLoading ? <p className={styles.walletEmpty}>Loading Wallet…</p> : null}
       {!isLoading && bills.length === 0 ? <p className={styles.walletEmpty}>No Bills yet. Create one from your existing task services.</p> : null}
+      {bills.length > 0 ? <div className={styles.walletFilters}>
+        <input value={billNameFilter} onChange={(event) => setBillNameFilter(event.target.value)} placeholder="Filter by Bill name" />
+        <input type="date" value={billDateFilter} onChange={(event) => setBillDateFilter(event.target.value)} aria-label="Filter Bills by date" />
+        <input value={billTaskFilter} onChange={(event) => setBillTaskFilter(event.target.value)} placeholder="Filter by task or lead" />
+      </div> : null}
+      {!isLoading && bills.length > 0 && filteredBills.length === 0 ? <p className={styles.walletEmpty}>No Bills match these filters.</p> : null}
 
       <div className={styles.walletBillGrid}>
-        {bills.map((bill) => {
+        {filteredBills.map((bill) => {
           const paid = billPaidAmount(bill);
           const serviceTotal = bill.tasks.reduce((sum, task) => sum + taskRevenue(task), 0);
+          const isExpanded = expandedBillId === bill.id;
+          const isRealized = bill.status === "paid";
+          const paymentState = billPaymentState(bill);
+          const paymentTotal = bill.amount || bill.installments.reduce((sum, item) => sum + Number(item.amount || 0), 0);
+          const paymentProgress = paymentTotal > 0 ? Math.min(100, Math.round((paid / paymentTotal) * 100)) : 0;
+          const remainingInstallments = bill.installments.filter((item) => item.status !== "paid").length;
           return (
-            <article key={bill.id} className={styles.walletBillCard}>
-              <div className={styles.walletBillHeader}>
-                <div><h3>{bill.title}</h3><p>Leads: {bill.leads.map((lead) => lead.name).join(", ") || "No lead linked"}</p></div>
-                <button type="button" className={styles.walletDeleteButton} onClick={() => handleDeleteBill(bill)} aria-label="Delete Bill"><Trash2 size={15} /></button>
+            <article key={bill.id} className={`${styles.walletBillCard} ${styles[`walletBillCard${paymentState[0].toUpperCase()}${paymentState.slice(1)}`]}`}>
+              <div className={styles.walletBillSummary} onClick={() => toggleBillExpanded(bill.id)} role="button" tabIndex={0} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") toggleBillExpanded(bill.id); }}>
+                <div className={styles.walletBillHeader}>
+                  <div><h3>{bill.title}</h3><p>Leads: {bill.leads.map((lead) => lead.name).join(", ") || "No lead linked"}</p></div>
+                  <div className={styles.walletBillRowActions}>
+                    <button type="button" className={`${styles.walletRealizedButton} ${isRealized ? styles.walletRealizedButtonActive : ""}`} onClick={(event) => { event.stopPropagation(); void handleStatusChange(bill, isRealized ? "pending" : "paid"); }} aria-label={isRealized ? "Mark Bill as pending" : "Mark Bill as realized"}>{isRealized ? "✓ Realized" : "Mark realized"}</button>
+                    <button type="button" className={styles.walletDeleteButton} onClick={(event) => { event.stopPropagation(); void handleDeleteBill(bill); }} aria-label="Delete Bill"><Trash2 size={15} /></button>
+                  </div>
+                </div>
+                <div className={styles.walletBillStats}><div><span>Charged</span><strong>{money(bill.amount)}</strong></div><div><span>Paid</span><strong>{money(paid)}</strong></div><div><span>Status</span><strong>{bill.status}</strong></div></div>
+                <div className={styles.walletPaymentProgress}><div className={styles.walletPaymentProgressTrack}><span style={{ width: `${paymentProgress}%` }} /></div><div><span>{paymentProgress}% paid</span><span>{remainingInstallments} installments remaining</span></div></div>
               </div>
-              <div className={styles.walletBillStats}><div><span>Charged</span><strong>{money(bill.amount)}</strong></div><div><span>Paid</span><strong>{money(paid)}</strong></div><div><span>Services</span><strong>{money(serviceTotal)}</strong></div></div>
-              <div className={styles.walletBillControls}><select value={bill.status} onChange={(event) => void handleStatusChange(bill, event.target.value as WalletBill["status"])}>{billStatuses.map((status) => <option key={status} value={status}>{status}</option>)}</select><button type="button" onClick={() => void addInstallment(bill)}>+ Installment</button></div>
-              {bill.tasks.length > 0 ? <div className={styles.walletBillTasks}>{bill.tasks.map((task) => <span key={task.id}>{task.title}</span>)}</div> : null}
-              <div className={styles.walletInstallmentList}>{bill.installments.map((installment) => <div key={installment.id} className={styles.walletInstallmentRow}><span>{installment.dueDate || "No due date"}</span><strong>{money(installment.amount)}</strong><button type="button" onClick={() => void toggleInstallment(bill, installment)}>{installment.status === "paid" ? "Paid" : "Mark paid"}</button><button type="button" onClick={() => void removeInstallment(bill, installment)} aria-label="Delete installment"><Trash2 size={13} /></button></div>)}</div>
+              {isExpanded ? <div className={styles.walletBillDetails}>
+                <div className={styles.walletBillStats}><div><span>Services</span><strong>{money(serviceTotal)}</strong></div></div>
+                <div className={styles.walletBillControls}><select value={bill.status} onChange={(event) => void handleStatusChange(bill, event.target.value as WalletBill["status"])}>{billStatuses.map((status) => <option key={status} value={status}>{status}</option>)}</select><button type="button" onClick={() => void addInstallment(bill)}>+ Installment</button></div>
+                <div className={styles.walletDetailSection}><strong>Tasks in this Bill</strong>{bill.tasks.length > 0 ? <div className={styles.walletBillTasks}>{bill.tasks.map((task) => <span key={task.id}>{task.title}{task.leadName ? ` · ${task.leadName}` : ""}</span>)}</div> : <span className={styles.walletEmpty}>No tasks linked.</span>}</div>
+                <div className={styles.walletDetailSection}><strong>Installments</strong><div className={styles.walletInstallmentList}>{bill.installments.map((installment) => {
+                  const draft = installmentDrafts[`${bill.id}:${installment.id}`] ?? { amount: String(installment.amount), dueDate: installment.dueDate ?? "" };
+                  return <div key={installment.id} className={styles.walletInstallmentRow}>
+                    <input className={styles.walletInstallmentDate} type="date" value={draft.dueDate} onChange={(event) => setInstallmentDrafts((current) => ({ ...current, [`${bill.id}:${installment.id}`]: { ...draft, dueDate: event.target.value } }))} />
+                    <input className={styles.walletInstallmentAmount} type="number" min="0" step="0.01" value={draft.amount} onChange={(event) => setInstallmentDrafts((current) => ({ ...current, [`${bill.id}:${installment.id}`]: { ...draft, amount: event.target.value } }))} />
+                    <button type="button" className={styles.walletSaveButton} disabled={savingInstallmentId === installment.id} onClick={() => void saveInstallment(bill, installment)}>{savingInstallmentId === installment.id ? "Saving…" : "Save"}</button>
+                    <button type="button" onClick={() => void toggleInstallment(bill, installment)}>{installment.status === "paid" ? "Paid" : "Mark paid"}</button><button type="button" onClick={() => void removeInstallment(bill, installment)} aria-label="Delete installment"><Trash2 size={13} /></button>
+                  </div>;
+                })}</div></div>
+              </div> : null}
             </article>
           );
         })}

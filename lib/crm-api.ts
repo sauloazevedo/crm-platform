@@ -218,6 +218,15 @@ export type WalletBillInput = {
   notes?: string;
   leadIds?: string[];
   taskIds?: string[];
+  installments?: Array<{
+    id?: string;
+    amount: number;
+    dueDate?: string | null;
+    status?: InstallmentStatus;
+    paidAt?: string | null;
+    paymentMethod?: string | null;
+    notes?: string | null;
+  }>;
 };
 
 export type TaskInstallment = {

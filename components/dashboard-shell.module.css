@@ -179,6 +179,9 @@
   background: var(--bg);
 }
 
+.walletBackButton { display: inline-flex; align-items: center; width: fit-content; min-height: 32px; padding: 0 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface-strong); color: var(--text); font-size: .78rem; font-weight: 700; text-decoration: none; }
+.walletBackButton:hover { border-color: var(--panel-soft); background: var(--surface); }
+
 .walletDashboardHeader,
 .walletComposerHeader,
 .walletBillHeader,
@@ -286,14 +289,32 @@
 .walletAmountOverride span { color: var(--muted); font-size: .72rem; font-weight: 700; }
 .walletAmountOverride input { min-height: 34px; padding: 0 9px; border: 1px solid var(--line); border-radius: 5px; background: var(--surface-strong); color: var(--text); font: inherit; font-size: .82rem; }
 
-.walletBillGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.walletBillGrid { grid-template-columns: minmax(0, 1fr); }
+.walletFilters { display: grid; grid-template-columns: 1.2fr .8fr 1.2fr; gap: 8px; }
+.walletFilters input { min-height: 34px; padding: 0 9px; border: 1px solid var(--line); border-radius: 5px; background: var(--surface-strong); color: var(--text); font: inherit; font-size: .78rem; }
 .walletBillCard { display: grid; gap: 12px; padding: 14px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface); }
+.walletBillCardPaid { background: #fff; }
+.walletBillCardOpen { background: #effaf2; border-color: #b8dfc0; }
+.walletBillCardOverdue { background: #fff8df; border-color: #e6cf7a; }
+.walletBillSummary { display: grid; gap: 10px; cursor: pointer; }
+.walletBillSummary:focus-visible { outline: 2px solid var(--accent-cool); outline-offset: 3px; }
+.walletBillDetails { display: grid; gap: 12px; padding-top: 4px; border-top: 1px solid var(--line); }
+.walletDetailSection { display: grid; gap: 7px; }
+.walletDetailSection > strong { color: var(--muted); font-size: .72rem; letter-spacing: .04em; text-transform: uppercase; }
+.walletBillRowActions { display: flex; align-items: center; gap: 8px; }
 .walletBillHeader h3 { margin: 0; font-size: 1rem; }
 .walletDeleteButton { display: inline-flex; border: 0; background: transparent; color: var(--muted); cursor: pointer; }
+.walletRealizedButton { min-height: 25px; padding: 0 8px; border: 1px solid var(--line); border-radius: 5px; background: var(--surface-strong); color: var(--muted); cursor: pointer; font: inherit; font-size: .68rem; font-weight: 700; }
+.walletRealizedButtonActive { border-color: var(--success); background: color-mix(in srgb, var(--success) 14%, var(--surface)); color: var(--text); }
 .walletBillStats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .walletBillStats div { display: grid; gap: 3px; }
 .walletBillStats span { color: var(--muted); font-size: .68rem; text-transform: uppercase; }
 .walletBillStats strong { font-size: .84rem; }
+.walletPaymentProgress { display: grid; gap: 5px; }
+.walletPaymentProgressTrack { height: 7px; overflow: hidden; border-radius: 99px; background: rgba(50, 71, 85, .12); }
+.walletPaymentProgressTrack span { display: block; height: 100%; border-radius: inherit; background: #4aa866; transition: width 200ms ease; }
+.walletBillCardOverdue .walletPaymentProgressTrack span { background: #d7aa27; }
+.walletPaymentProgress > div:last-child { display: flex; justify-content: space-between; color: var(--muted); font-size: .68rem; }
 .walletBillControls { justify-content: flex-start; }
 .walletBillControls select { min-height: 30px; padding: 0 8px; border: 1px solid var(--line); border-radius: 5px; background: var(--surface-strong); color: var(--text); font: inherit; font-size: .76rem; }
 .walletBillControls button { background: var(--surface-strong); color: var(--text); }
@@ -302,11 +323,17 @@
 .walletInstallmentList { display: grid; gap: 6px; }
 .walletInstallmentRow { justify-content: flex-start; padding-top: 7px; border-top: 1px solid var(--line); color: var(--muted); font-size: .72rem; }
 .walletInstallmentRow strong { margin-left: auto; color: var(--text); }
+.walletInstallmentDate,
+.walletInstallmentAmount { min-height: 25px; padding: 0 5px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface-strong); color: var(--text); font: inherit; font-size: .68rem; }
+.walletInstallmentDate { width: 116px; }
+.walletInstallmentAmount { width: 82px; }
 .walletInstallmentRow button { min-height: 25px; padding: 0 7px; background: var(--surface-strong); color: var(--text); font-size: .68rem; }
+.walletSaveButton { border-color: var(--accent-cool) !important; }
+.walletSaveButton:disabled { cursor: wait; opacity: .65; }
 
 @media (max-width: 760px) {
   .walletDashboardHeader { align-items: flex-start; flex-direction: column; }
-  .walletFormGrid, .walletSelectionGrid, .walletBillGrid { grid-template-columns: 1fr; }
+  .walletFormGrid, .walletSelectionGrid, .walletBillGrid, .walletFilters { grid-template-columns: 1fr; }
 }
 
 @media (max-width: 960px) {
