@@ -344,24 +344,34 @@ export type WorkspaceAccessUser = {
   isCurrentUser?: boolean;
 };
 
-function normalizeTimestampInput(value: string | null | undefined) {
-  if (!value?.trim()) {
+function normalizeTimestampInput(value: unknown) {
+  const text = typeof value === "string" ? value.trim() : value instanceof Date ? value.toISOString() : String(value ?? "").trim();
+
+  if (!text) {
     return null;
   }
 
-  const directDate = value.trim().slice(0, 10);
+  const directDate = text.slice(0, 10);
 
   if (/^\d{4}-\d{2}-\d{2}$/.test(directDate)) {
     return directDate;
   }
 
-  const parsed = new Date(value);
+  const parsed = new Date(text);
 
   if (Number.isNaN(parsed.getTime())) {
-    return value;
+    return null;
   }
 
   return parsed.toISOString().slice(0, 10);
+}
+
+function normalizeTimestampValue(value: unknown) {
+  const text = typeof value === "string" ? value.trim() : value instanceof Date ? value.toISOString() : String(value ?? "").trim();
+  if (!text) return null;
+
+  const parsed = new Date(text);
+  return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
 }
 
 export async function getCurrentUserProfile(options?: {
@@ -585,11 +595,17 @@ export async function importLeadsCsv(input: {
 
 export async function updateLead(id: string, input: UpdateLeadInput): Promise<{ lead: LeadRecord }> {
   const headers = await getAuthHeaders({ includeJsonContentType: true });
+  const normalizedInput = {
+    ...input,
+    createdAt: normalizeTimestampInput(input.createdAt) ?? "",
+    dateOfBirth: normalizeTimestampInput(input.dateOfBirth) ?? "",
+    spouseDateOfBirth: normalizeTimestampInput(input.spouseDateOfBirth) ?? "",
+  };
 
   const response = await fetch(`${getApiBaseUrl()}/leads/${id}`, {
     method: "PATCH",
     headers: headers ?? { "Content-Type": "application/json" },
-    body: JSON.stringify(input),
+    body: JSON.stringify(normalizedInput),
   });
 
   if (!response.ok) {
@@ -1209,10 +1225,19 @@ export async function createWalletBill(input: WalletBillInput): Promise<{ bill: 
 
 export async function updateWalletBill(billId: string, input: WalletBillInput): Promise<{ bill: WalletBill }> {
   const headers = await getAuthHeaders({ includeJsonContentType: true });
+  const normalizedInput: WalletBillInput = {
+    ...input,
+    dueDate: normalizeTimestampInput(input.dueDate) ?? "",
+    installments: input.installments?.map((installment) => ({
+      ...installment,
+      dueDate: normalizeTimestampInput(installment.dueDate),
+      paidAt: normalizeTimestampValue(installment.paidAt),
+    })),
+  };
   const response = await fetch(`${getApiBaseUrl()}/wallet/bills/${billId}`, {
     method: "PATCH",
     headers: headers ?? { "Content-Type": "application/json" },
-    body: JSON.stringify(input),
+    body: JSON.stringify(normalizedInput),
   });
 
   if (!response.ok) {
@@ -1402,5 +1427,35 @@ export async function saveFinancialHealth(entries: FinancialEntry[]): Promise<{ 
     throw new Error(await readApiError(response, `Failed to save financial health: ${response.status}`));
   }
 
+  return response.json();
+}
+
+export type QuoteService = { id: string; amount: number; description: string };
+export type QuoteDraft = {
+  clientName: string;
+  quoteDate: string;
+  services: QuoteService[];
+  installments: number;
+  installmentAmount: number;
+  paymentPlan: string;
+  paymentMethods: string;
+  notes: string;
+};
+
+export async function getQuoteDraft(): Promise<{ draft: QuoteDraft }> {
+  const headers = await getAuthHeaders({ includeJsonContentType: true });
+  const response = await fetch(`${getApiBaseUrl()}/quote-draft`, { headers: headers ?? { "Content-Type": "application/json" } });
+  if (!response.ok) throw new Error(await readApiError(response, `Failed to fetch quote draft: ${response.status}`));
+  return response.json();
+}
+
+export async function saveQuoteDraft(draft: QuoteDraft): Promise<{ draft: QuoteDraft }> {
+  const headers = await getAuthHeaders({ includeJsonContentType: true });
+  const response = await fetch(`${getApiBaseUrl()}/quote-draft`, {
+    method: "PUT",
+    headers: headers ?? { "Content-Type": "application/json" },
+    body: JSON.stringify({ draft }),
+  });
+  if (!response.ok) throw new Error(await readApiError(response, `Failed to save quote draft: ${response.status}`));
   return response.json();
 }

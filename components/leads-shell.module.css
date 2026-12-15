@@ -682,5 +682,5 @@
     display: grid;
   }
 }
-.embeddedPage { visibility: hidden; }
-.embeddedPage [data-lead-editor-modal="true"] { visibility: visible; }
+.embeddedPage { visibility: hidden; position: fixed; inset: 0; z-index: 50; pointer-events: none; }
+.embeddedPage [data-lead-editor-modal="true"] { visibility: visible; pointer-events: auto; }

@@ -43,6 +43,12 @@ const tools = [
     status: "New",
   },
   {
+    name: "Quotes",
+    href: "/quotes",
+    description: "Build and print the latest client estimate with services, prices, and installments.",
+    status: "New",
+  },
+  {
     name: "Smart Blog",
     href: "/blog",
     description: "Write, review, and publish articles for Smart Tax Returns.",

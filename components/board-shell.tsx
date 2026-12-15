@@ -407,14 +407,27 @@ type BoardShellProps = {
   embeddedLaneId?: string | null;
   embeddedLeadId?: string | null;
   embeddedLeadName?: string | null;
+  /** Opens an existing task in the editor without rendering the board UI. */
+  embeddedTaskId?: string | null;
+  /** Project that owns `embeddedTaskId`, when the task isn't in the default project. */
+  embeddedTaskProjectId?: string | null;
   onEmbeddedClose?: () => void;
   onEmbeddedCreated?: (task: Task) => void;
 };
 
-export function BoardShell({ embeddedLaneId, embeddedLeadId, embeddedLeadName, onEmbeddedClose, onEmbeddedCreated }: BoardShellProps = {}) {
+export function BoardShell({
+  embeddedLaneId,
+  embeddedLeadId,
+  embeddedLeadName,
+  embeddedTaskId,
+  embeddedTaskProjectId,
+  onEmbeddedClose,
+  onEmbeddedCreated,
+}: BoardShellProps = {}) {
   const auth = useAuth();
   const searchParams = useSearchParams();
-  const requestedProjectId = searchParams.get("projectId");
+  const requestedProjectId = embeddedTaskProjectId ?? searchParams.get("projectId");
+  const requestedTaskId = embeddedTaskId ?? searchParams.get("taskId");
   const [lanes, setLanes] = useState<Lane[]>([]);
   const [projects, setProjects] = useState<TaskProject[]>([]);
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
@@ -525,6 +538,12 @@ export function BoardShell({ embeddedLaneId, embeddedLeadId, embeddedLeadName, o
       isMounted = false;
     };
   }, [requestedProjectId]);
+
+  useEffect(() => {
+    if (!requestedTaskId || editingTask) return;
+    const lane = lanes.find((item) => item.tasks.some((task) => task.id === requestedTaskId));
+    if (lane) startEditingTask(lane.id, requestedTaskId);
+  }, [requestedTaskId, lanes, editingTask]);
 
   useEffect(() => {
     let isMounted = true;
@@ -1742,6 +1761,7 @@ export function BoardShell({ embeddedLaneId, embeddedLeadId, embeddedLeadName, o
 
   function closeTaskEditModal() {
     setEditingTask(null);
+    if (embeddedTaskId) onEmbeddedClose?.();
   }
 
   function updateEditingWalletItem(
@@ -1925,7 +1945,7 @@ export function BoardShell({ embeddedLaneId, embeddedLeadId, embeddedLeadName, o
     });
   }
 
-  function saveTaskEdit() {
+  async function saveTaskEdit() {
     if (!editingTask?.title.trim()) return;
 
     const nextLanes = lanes.map((item) =>
@@ -1951,8 +1971,14 @@ export function BoardShell({ embeddedLaneId, embeddedLeadId, embeddedLeadName, o
         : item
     );
 
-    setLanesAndPersist(nextLanes);
+    setLanes(nextLanes);
+    if (embeddedTaskId) {
+      await persistBoard(nextLanes);
+    } else {
+      void persistBoard(nextLanes);
+    }
     setEditingTask(null);
+    if (embeddedTaskId) onEmbeddedClose?.();
   }
 
   function deleteTask(laneId: string, taskId: string) {
@@ -2311,7 +2337,7 @@ export function BoardShell({ embeddedLaneId, embeddedLeadId, embeddedLeadName, o
 
   return (
     <main
-      className={`${styles.page} ${embeddedLaneId || embeddedLeadId ? styles.embeddedPage : ""}`}
+      className={`${styles.page} ${embeddedLaneId || embeddedLeadId || embeddedTaskId ? styles.embeddedPage : ""}`}
       onClick={(event) => {
         if (!(event.target as HTMLElement).closest(`.${styles.taskCard}`)) {
           setSelectedTaskCardId(null);
@@ -2837,6 +2863,7 @@ export function BoardShell({ embeddedLaneId, embeddedLeadId, embeddedLeadName, o
       {editingTask ? (
         <div
           className={styles.modalOverlay}
+          data-embedded-task-modal="true"
           onClick={(event) => {
             if (event.target === event.currentTarget) {
               closeTaskEditModal();
