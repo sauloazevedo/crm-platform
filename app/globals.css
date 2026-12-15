@@ -94,6 +94,13 @@ html[data-theme="clean"] body {
   line-height: 1.4;
 }
 
+@media print {
+  html:has(#quote-paper),
+  body:has(#quote-paper) {
+    background: #fff !important;
+  }
+}
+
 /* Clean design system: controls use the same compact radius as the dashboard. */
 html[data-theme="clean"] button,
 html[data-theme="clean"] input,
