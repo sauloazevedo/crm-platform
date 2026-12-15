@@ -39,9 +39,9 @@
 .planFields { display: flex; gap: 10px; }
 .planFields label:first-child { width: 130px; }
 .planFields label:nth-child(2) { flex: 1; }
-.paymentMethodsBox { border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
-.paymentMethodsEditor { min-height: 60px; padding: 8px; color: var(--text); font: inherit; line-height: 1.4; outline: 0; white-space: pre-wrap; }
+.paymentMethodsBox { overflow: hidden; border: 1px solid var(--line); border-radius: 6px; background: transparent; }
+.paymentMethodsEditor { min-height: 60px; padding: 8px; background: transparent; color: var(--text); font: inherit; line-height: 1.4; outline: 0; white-space: pre-wrap; }
 .paymentMethodsEditor:empty::before { color: #8a98a6; content: attr(data-placeholder); pointer-events: none; white-space: pre-line; }
 .paymentMethodsEditor ol { margin: 0; padding-left: 21px; }
 @media (max-width: 650px) { .header, .fields, .planFields { flex-direction: column; } .tableHead, .row, .total { grid-template-columns: 85px 1fr 28px; } .paper { padding: 14px; } }
-@media print { @page { size: letter portrait; margin: .35in; } .page { min-height: 0; padding: 0; background: #fff; } .editor { max-width: none; } .page > nav, .header, .message, .fields, .add, .descriptionToolbar { display: none; } .paper { padding: 12px; border: 0; box-shadow: none; } .logo { width: 210px; margin-bottom: 10px; } .row { min-height: 68px; } .descriptionCell { grid-template-rows: 1fr; } .row > button { display: none; } .descriptionEditor { min-height: 48px; padding: 7px; } .plan { margin-top: 12px; } .plan h3 { margin: 8px 0 4px; } .paymentMethodsEditor { min-height: 42px; } }
+@media print { @page { size: letter portrait; margin: .35in; } .page { min-height: 0; padding: 0; background: #fff; } .editor { max-width: none; } .page > nav, .header, .message, .fields, .add, .descriptionToolbar { display: none; } .paper { padding: 12px; border: 0; box-shadow: none; } .paper textarea { display: none !important; } .logo { width: 210px; margin-bottom: 10px; } .row { min-height: 68px; } .descriptionCell { grid-template-rows: 1fr; } .row > button { display: none; } .descriptionEditor { min-height: 48px; padding: 7px; } .plan { margin-top: 12px; } .plan h3 { margin: 8px 0 4px; } .paymentMethodsBox, .paymentMethodsEditor { min-height: 0; background: transparent; } .paymentMethodsEditor { min-height: 42px; } }
