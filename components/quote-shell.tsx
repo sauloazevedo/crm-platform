@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, Bold, ListOrdered, Plus, Printer, Save, Trash2 } from "lucide-react";
 import { getQuoteDraft, saveQuoteDraft, type QuoteDraft, type QuoteService } from "../lib/crm-api";
 import styles from "./quote-shell.module.css";
@@ -73,6 +73,7 @@ function normalizeDraft(draft: QuoteDraft): QuoteDraft {
 
 export function QuoteShell() {
   const [draft, setDraft] = useState<QuoteDraft>(blank);
+  const descriptionDrafts = useRef<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
@@ -133,14 +134,19 @@ export function QuoteShell() {
     if (!(editor instanceof HTMLElement)) return;
     editor.focus();
     document.execCommand(command);
-    updateService(serviceId, { description: sanitizeDescription(editor.innerHTML) });
+    descriptionDrafts.current[serviceId] = sanitizeDescription(editor.innerHTML);
   }
 
   async function save() {
     setSaving(true);
     setMessage("");
     try {
-      const result = await saveQuoteDraft({ ...draft, installmentAmount: draft.installmentAmount || suggestedInstallment });
+      const result = await saveQuoteDraft({
+        ...draft,
+        installmentAmount: draft.installmentAmount || suggestedInstallment,
+        services: draft.services.map((service) => ({ ...service, description: descriptionDrafts.current[service.id] ?? service.description })),
+      });
+      descriptionDrafts.current = {};
       setDraft(normalizeDraft(result.draft));
       setMessage("Quote saved for your user.");
     } catch (error) {
@@ -178,7 +184,7 @@ export function QuoteShell() {
                     <button type="button" title="Bold" aria-label="Bold" onMouseDown={(event) => event.preventDefault()} onClick={() => formatDescription(item.id, "bold")}><Bold size={14} /></button>
                     <button type="button" title="Numbered list" aria-label="Numbered list" onMouseDown={(event) => event.preventDefault()} onClick={() => formatDescription(item.id, "insertOrderedList")}><ListOrdered size={15} /></button>
                   </div>
-                  <div id={`quote-service-${item.id}`} className={styles.descriptionEditor} contentEditable suppressContentEditableWarning data-placeholder="Describe the service, tax year, fees, and details" dangerouslySetInnerHTML={{ __html: editorHtml(item.description) }} onInput={(event) => updateService(item.id, { description: sanitizeDescription(event.currentTarget.innerHTML) })} />
+                  <div id={`quote-service-${item.id}`} className={styles.descriptionEditor} contentEditable suppressContentEditableWarning data-placeholder="Describe the service, tax year, fees, and details" dangerouslySetInnerHTML={{ __html: editorHtml(descriptionDrafts.current[item.id] ?? item.description) }} onInput={(event) => { descriptionDrafts.current[item.id] = sanitizeDescription(event.currentTarget.innerHTML); }} />
                 </div>
                 <button type="button" onClick={() => removeService(item.id)} aria-label="Remove service"><Trash2 size={15} /></button>
               </div>
