@@ -539,9 +539,11 @@ export function WalletShell() {
           const isExpanded = expandedBillId === bill.id;
           const isRealized = bill.status === "paid";
           const paymentState = billPaymentState(bill);
-          const paymentTotal = bill.amount || bill.installments.reduce((sum, item) => sum + Number(item.amount || 0), 0);
+          const scheduledTotal = bill.installments.reduce((sum, item) => sum + Number(item.amount || 0), 0);
+          const paymentTotal = scheduledTotal || bill.amount;
           const paymentProgress = paymentTotal > 0 ? Math.min(100, Math.round((paid / paymentTotal) * 100)) : 0;
           const remainingInstallments = bill.installments.filter((item) => item.status !== "paid").length;
+          const paidInstallments = bill.installments.length - remainingInstallments;
             return (
             <article key={bill.id} className={`${styles.walletBillCard} ${styles[`walletBillCard${paymentState[0].toUpperCase()}${paymentState.slice(1)}`]}`}>
               <div className={styles.walletBillSummary} onClick={() => toggleBillExpanded(bill.id)} role="button" tabIndex={0} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") toggleBillExpanded(bill.id); }}>
@@ -554,7 +556,7 @@ export function WalletShell() {
                   </div>
                 </div>
                 <div className={styles.walletBillStats}><div><span>Charged</span><strong>{money(bill.amount)}</strong></div><div><span>Paid</span><strong>{money(paid)}</strong></div><div><span>Status</span><strong>{bill.status}</strong></div></div>
-                <div className={styles.walletPaymentProgress}><div className={styles.walletPaymentProgressTrack}><span style={{ width: `${paymentProgress}%` }} /></div><div><span>{paymentProgress}% paid</span><span>{remainingInstallments} installments remaining</span></div></div>
+                <div className={styles.walletPaymentProgress}><div className={styles.walletPaymentProgressTrack}><span style={{ width: `${paymentProgress}%` }} /></div><div><span>{paymentProgress}% paid</span><span>{bill.installments.length > 0 ? `${paidInstallments} of ${bill.installments.length} installments paid` : "No installments yet"}</span></div></div>
               </div>
               {isExpanded ? <div className={styles.walletBillDetails}>
                 <div className={styles.walletDetailSection}>
