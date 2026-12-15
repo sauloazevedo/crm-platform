@@ -288,6 +288,7 @@
 .walletTaskSearchResults { position: absolute; top: calc(100% + 6px); left: 0; right: 0; z-index: 4; display: grid; gap: 4px; max-height: 250px; overflow-y: auto; padding: 7px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); box-shadow: var(--shadow); }
 .walletTaskSearchResults button { display: grid; gap: 3px; padding: 9px 10px; border: 0; border-radius: 5px; background: transparent; color: var(--text); text-align: left; cursor: pointer; }
 .walletTaskSearchResults button:hover { background: var(--surface-strong); }
+.walletTaskSearchResults button.walletTaskSearchResultSelected { background: color-mix(in srgb, var(--accent-cool) 18%, var(--surface-strong)); outline: 1px solid var(--accent-cool); }
 .walletTaskSearchResults button strong { font-size: .78rem; }
 .walletTaskSearchResults button span,
 .walletNoTaskResult { color: var(--muted); font-size: .72rem; }
@@ -350,6 +351,11 @@
 .walletServiceLink, .walletLeadLink { text-decoration: none; }
 .walletServiceLink, .walletLeadLink { border: 0; text-align: left; font: inherit; cursor: pointer; }
 .walletServiceLink:hover, .walletLeadLink:hover { background: #fff; outline: 1px solid var(--accent-cool); }
+.walletTaskCard { position: relative; min-width: 190px; }
+.walletTaskCard .walletServiceLink { width: 100%; padding-right: 34px; }
+.walletBillTasks .walletRemoveTaskButton { position: absolute; top: 5px; right: 5px; display: inline-flex; min-width: 24px; min-height: 24px; padding: 0; border: 0; background: transparent; color: var(--muted); cursor: pointer; }
+.walletBillTasks .walletRemoveTaskButton:hover { color: var(--accent-strong); background: transparent; outline: 0; }
+.walletBillTasks .walletRemoveTaskButton:disabled { cursor: wait; opacity: .55; }
 .walletServiceTotal { display: flex; justify-content: space-between; padding-top: 7px; border-top: 1px solid var(--line); color: var(--muted); font-size: .72rem; }
 .walletServiceTotal strong { color: var(--text); font-size: .8rem; }
 .walletInstallmentList { display: grid; gap: 6px; }

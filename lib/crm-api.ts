@@ -1210,10 +1210,19 @@ export async function getWalletBills(page = 1, pageSize = 6, filters?: { name?: 
 
 export async function createWalletBill(input: WalletBillInput): Promise<{ bill: WalletBill }> {
   const headers = await getAuthHeaders({ includeJsonContentType: true });
+  const normalizedInput: WalletBillInput = {
+    ...input,
+    dueDate: normalizeTimestampInput(input.dueDate) ?? "",
+    installments: input.installments?.map((installment) => ({
+      ...installment,
+      dueDate: normalizeTimestampInput(installment.dueDate),
+      paidAt: normalizeTimestampValue(installment.paidAt),
+    })),
+  };
   const response = await fetch(`${getApiBaseUrl()}/wallet/bills`, {
     method: "POST",
     headers: headers ?? { "Content-Type": "application/json" },
-    body: JSON.stringify(input),
+    body: JSON.stringify(normalizedInput),
   });
 
   if (!response.ok) {
@@ -1266,10 +1275,15 @@ export async function createWalletBillInstallment(
   input: Omit<WalletBillInstallment, "id" | "billId">
 ): Promise<{ installment: WalletBillInstallment }> {
   const headers = await getAuthHeaders({ includeJsonContentType: true });
+  const normalizedInput = {
+    ...input,
+    dueDate: normalizeTimestampInput(input.dueDate),
+    paidAt: normalizeTimestampValue(input.paidAt),
+  };
   const response = await fetch(`${getApiBaseUrl()}/wallet/bills/${billId}/installments`, {
     method: "POST",
     headers: headers ?? { "Content-Type": "application/json" },
-    body: JSON.stringify(input),
+    body: JSON.stringify(normalizedInput),
   });
 
   if (!response.ok) {
@@ -1285,10 +1299,15 @@ export async function updateWalletBillInstallment(
   input: Omit<WalletBillInstallment, "id" | "billId">
 ): Promise<{ installment: WalletBillInstallment }> {
   const headers = await getAuthHeaders({ includeJsonContentType: true });
+  const normalizedInput = {
+    ...input,
+    dueDate: normalizeTimestampInput(input.dueDate),
+    paidAt: normalizeTimestampValue(input.paidAt),
+  };
   const response = await fetch(`${getApiBaseUrl()}/wallet/bills/${billId}/installments/${installmentId}`, {
     method: "PATCH",
     headers: headers ?? { "Content-Type": "application/json" },
-    body: JSON.stringify(input),
+    body: JSON.stringify(normalizedInput),
   });
 
   if (!response.ok) {

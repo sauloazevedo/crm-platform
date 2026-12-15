@@ -80,6 +80,7 @@ export function WalletShell() {
   const [leadEditorId, setLeadEditorId] = useState<string | null>(null);
   const [billTaskPickerId, setBillTaskPickerId] = useState<string | null>(null);
   const [billTaskQuery, setBillTaskQuery] = useState("");
+  const [selectedBillTaskIds, setSelectedBillTaskIds] = useState<string[]>([]);
   const [isSavingBillTask, setIsSavingBillTask] = useState(false);
 
   async function loadBills(page = billPage, filters = { name: billNameFilter, date: billDateFilter, task: billTaskFilter }) {
@@ -176,8 +177,7 @@ export function WalletShell() {
   }
 
   function selectTask(taskId: string) {
-    setSelectedTaskIds((current) => current.includes(taskId) ? current : [...current, taskId]);
-    setTaskQuery("");
+    setSelectedTaskIds((current) => current.includes(taskId) ? current.filter((id) => id !== taskId) : [...current, taskId]);
   }
 
   async function openTaskEditor(taskId: string) {
@@ -196,11 +196,13 @@ export function WalletShell() {
   function openBillTaskPicker(bill: WalletBill) {
     setBillTaskPickerId(bill.id);
     setBillTaskQuery("");
+    setSelectedBillTaskIds([]);
     setMessage(null);
   }
 
-  async function addTaskToBill(bill: WalletBill, taskId: string) {
-    if (bill.taskIds.includes(taskId)) return;
+  async function addTasksToBill(bill: WalletBill) {
+    const taskIdsToAdd = selectedBillTaskIds.filter((taskId) => !bill.taskIds.includes(taskId));
+    if (taskIdsToAdd.length === 0) return;
     setIsSavingBillTask(true);
     try {
       const response = await updateWalletBill(bill.id, {
@@ -209,13 +211,37 @@ export function WalletShell() {
         status: bill.status,
         dueDate: bill.dueDate ?? "",
         notes: bill.notes ?? "",
-        taskIds: [...bill.taskIds, taskId],
+        taskIds: [...bill.taskIds, ...taskIdsToAdd],
       });
       setBills((current) => current.map((item) => item.id === bill.id ? response.bill : item));
       setBillTaskQuery("");
-      setMessage("Task added to Bill.");
+      setSelectedBillTaskIds([]);
+      setBillTaskPickerId(null);
+      setMessage(`${taskIdsToAdd.length} ${taskIdsToAdd.length === 1 ? "task" : "tasks"} added to Bill.`);
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "We could not add this task to the Bill.");
+      setMessage(error instanceof Error ? error.message : "We could not add these tasks to the Bill.");
+    } finally {
+      setIsSavingBillTask(false);
+    }
+  }
+
+  async function removeTaskFromBill(bill: WalletBill, taskId: string) {
+    const task = bill.tasks.find((item) => item.id === taskId);
+    if (!window.confirm(`Remove “${task?.title ?? "this task"}” from Bill “${bill.title}”?`)) return;
+    setIsSavingBillTask(true);
+    try {
+      const response = await updateWalletBill(bill.id, {
+        title: bill.title,
+        amount: bill.amount,
+        status: bill.status,
+        dueDate: bill.dueDate ?? "",
+        notes: bill.notes ?? "",
+        taskIds: bill.taskIds.filter((id) => id !== taskId),
+      });
+      setBills((current) => current.map((item) => item.id === bill.id ? response.bill : item));
+      setMessage("Task removed from Bill.");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "We could not remove this task from the Bill.");
     } finally {
       setIsSavingBillTask(false);
     }
@@ -411,7 +437,7 @@ export function WalletShell() {
                   {taskQuery.trim().length >= 2 ? (
                     <div className={styles.walletTaskSearchResults}>
                       {visibleTasks.length > 0 ? visibleTasks.slice(0, 8).map((task) => (
-                        <button key={task.id} type="button" onClick={() => selectTask(task.id)}>
+                        <button key={task.id} type="button" className={selectedTaskIds.includes(task.id) ? styles.walletTaskSearchResultSelected : ""} onClick={() => selectTask(task.id)} aria-pressed={selectedTaskIds.includes(task.id)}>
                           <strong>{task.title}</strong>
                           <span>{task.leadName || "No lead"} · {money(taskRevenue(task))}</span>
                         </button>
@@ -482,13 +508,18 @@ export function WalletShell() {
               />
               <div className={`${styles.walletTaskSearchResults} ${styles.walletBillTaskResults}`}>
                 {availableBillTasks.length > 0 ? availableBillTasks.slice(0, 12).map((task) => (
-                  <button key={task.id} type="button" disabled={isSavingBillTask} onClick={() => void addTaskToBill(billTaskPicker, task.id)}>
+                  <button key={task.id} type="button" className={selectedBillTaskIds.includes(task.id) ? styles.walletTaskSearchResultSelected : ""} disabled={isSavingBillTask} onClick={() => toggleId(task.id, selectedBillTaskIds, setSelectedBillTaskIds)} aria-pressed={selectedBillTaskIds.includes(task.id)}>
                     <strong>{task.title}</strong>
                     <span>{task.leadName || "No lead"} · {money(taskRevenue(task))}</span>
                   </button>
                 )) : <span className={styles.walletNoTaskResult}>No available tasks match this search.</span>}
               </div>
             </div>
+            {selectedBillTaskIds.length > 0 ? <div className={styles.walletSelectedTasks}>{selectedBillTaskIds.map((taskId) => {
+              const task = catalog.tasks.find((item) => item.id === taskId);
+              return <button key={taskId} type="button" onClick={() => toggleId(taskId, selectedBillTaskIds, setSelectedBillTaskIds)}>{task?.title ?? "Task"} ×</button>;
+            })}</div> : null}
+            <button type="button" className={styles.walletCreateButton} disabled={isSavingBillTask || selectedBillTaskIds.length === 0} onClick={() => void addTasksToBill(billTaskPicker)}>{isSavingBillTask ? "Adding…" : `Add ${selectedBillTaskIds.length || "selected"} task${selectedBillTaskIds.length === 1 ? "" : "s"}`}</button>
           </div>
         </div>
       ) : null}
@@ -531,7 +562,7 @@ export function WalletShell() {
                     <strong>Tasks</strong>
                     <button type="button" onClick={() => openBillTaskPicker(bill)}>+ Add tasks</button>
                   </div>
-                  {bill.tasks.length > 0 ? <div className={styles.walletBillTasks}>{bill.tasks.map((task) => <button type="button" className={styles.walletServiceLink} onClick={(event) => { event.stopPropagation(); void openTaskEditor(task.id); }} key={task.id}><b>{task.title}</b><small>{task.leadName || "No lead"}</small><em>{money(taskRevenue(task))}</em></button>)}</div> : <span className={styles.walletEmpty}>No tasks linked.</span>}
+                  {bill.tasks.length > 0 ? <div className={styles.walletBillTasks}>{bill.tasks.map((task) => <div className={styles.walletTaskCard} key={task.id}><button type="button" className={styles.walletServiceLink} onClick={(event) => { event.stopPropagation(); void openTaskEditor(task.id); }}><b>{task.title}</b><small>{task.leadName || "No lead"}</small><em>{money(taskRevenue(task))}</em></button><button type="button" className={styles.walletRemoveTaskButton} disabled={isSavingBillTask} onClick={(event) => { event.stopPropagation(); void removeTaskFromBill(bill, task.id); }} aria-label={`Remove ${task.title} from Bill`}><Trash2 size={12} /></button></div>)}</div> : <span className={styles.walletEmpty}>No tasks linked.</span>}
                 </div>
                 <div className={styles.walletDetailSection}>
                   <strong>Services</strong>
