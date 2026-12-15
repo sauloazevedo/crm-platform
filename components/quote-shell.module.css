@@ -14,8 +14,7 @@
 .fields label, .planFields label { display: grid; gap: 5px; color: var(--muted); font-size: .72rem; font-weight: 800; text-transform: uppercase; }
 .fields input, .planFields input { min-height: 34px; padding: 0 9px; border: 1px solid var(--line); border-radius: 6px; background: #fff; color: var(--text); font: inherit; }
 .paper { padding: 28px; border: 1px solid #ccd4db; background: #fff; box-shadow: var(--shadow); }
-.logo { margin-bottom: 22px; color: #173c71; font-size: 1.5rem; font-style: italic; font-weight: 900; }
-.logo span { color: #102e56; }
+.logo { display: block; width: min(300px, 100%); height: auto; margin-bottom: 22px; }
 .table { border: 1px solid #aab5bf; }
 .tableHead, .row, .total { display: grid; grid-template-columns: 115px 1fr 34px; }
 .tableHead { background: #214b87; color: #fff; }
@@ -32,7 +31,7 @@
 .descriptionEditor ol { margin: 0; padding-left: 21px; }
 .descriptionEditor p { margin: 0; }
 .row > button { align-self: start; margin: 8px 4px; border: 0; background: transparent; color: #a44; cursor: pointer; }
-.total { background: #d7e6f5; }
+.total { border-top: 1px solid #aab5bf; background: transparent; }
 .add { margin-top: 10px; }
 .plan { margin-top: 24px; }
 .plan h3 { margin: 14px 0 6px; font-size: 1rem; }
@@ -40,6 +39,9 @@
 .planFields { display: flex; gap: 10px; }
 .planFields label:first-child { width: 130px; }
 .planFields label:nth-child(2) { flex: 1; }
-.plan textarea { width: 100%; min-height: 60px; box-sizing: border-box; padding: 8px; border: 1px solid var(--line); border-radius: 6px; font: inherit; resize: vertical; }
+.paymentMethodsBox { border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.paymentMethodsEditor { min-height: 60px; padding: 8px; color: var(--text); font: inherit; line-height: 1.4; outline: 0; white-space: pre-wrap; }
+.paymentMethodsEditor:empty::before { color: #8a98a6; content: attr(data-placeholder); pointer-events: none; white-space: pre-line; }
+.paymentMethodsEditor ol { margin: 0; padding-left: 21px; }
 @media (max-width: 650px) { .header, .fields, .planFields { flex-direction: column; } .tableHead, .row, .total { grid-template-columns: 85px 1fr 28px; } .paper { padding: 14px; } }
-@media print { @page { size: letter portrait; margin: .35in; } .page { min-height: 0; padding: 0; background: #fff; } .editor { max-width: none; } .page > nav, .header, .message, .fields, .add, .descriptionToolbar { display: none; } .paper { padding: 12px; border: 0; box-shadow: none; } .logo { margin-bottom: 10px; font-size: 1.15rem; } .row { min-height: 68px; } .descriptionCell { grid-template-rows: 1fr; } .row > button { display: none; } .descriptionEditor { min-height: 48px; padding: 7px; } .plan { margin-top: 12px; } .plan h3 { margin: 8px 0 4px; } .plan textarea { min-height: 42px; } }
+@media print { @page { size: letter portrait; margin: .35in; } .page { min-height: 0; padding: 0; background: #fff; } .editor { max-width: none; } .page > nav, .header, .message, .fields, .add, .descriptionToolbar { display: none; } .paper { padding: 12px; border: 0; box-shadow: none; } .logo { width: 210px; margin-bottom: 10px; } .row { min-height: 68px; } .descriptionCell { grid-template-rows: 1fr; } .row > button { display: none; } .descriptionEditor { min-height: 48px; padding: 7px; } .plan { margin-top: 12px; } .plan h3 { margin: 8px 0 4px; } .paymentMethodsEditor { min-height: 42px; } }

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, Bold, ListOrdered, Plus, Printer, Save, Trash2 } from "lucide-react";
 import { getQuoteDraft, saveQuoteDraft, type QuoteDraft, type QuoteService } from "../lib/crm-api";
@@ -74,6 +75,7 @@ function normalizeDraft(draft: QuoteDraft): QuoteDraft {
 export function QuoteShell() {
   const [draft, setDraft] = useState<QuoteDraft>(blank);
   const descriptionDrafts = useRef<Record<string, string>>({});
+  const paymentMethodsDraft = useRef<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
@@ -137,6 +139,14 @@ export function QuoteShell() {
     descriptionDrafts.current[serviceId] = sanitizeDescription(editor.innerHTML);
   }
 
+  function formatPaymentMethods() {
+    const editor = document.getElementById("quote-payment-methods");
+    if (!(editor instanceof HTMLElement)) return;
+    editor.focus();
+    document.execCommand("bold");
+    paymentMethodsDraft.current = sanitizeDescription(editor.innerHTML);
+  }
+
   async function save() {
     setSaving(true);
     setMessage("");
@@ -145,8 +155,10 @@ export function QuoteShell() {
         ...draft,
         installmentAmount: draft.installmentAmount || suggestedInstallment,
         services: draft.services.map((service) => ({ ...service, description: descriptionDrafts.current[service.id] ?? service.description })),
+        paymentMethods: paymentMethodsDraft.current ?? draft.paymentMethods,
       });
       descriptionDrafts.current = {};
+      paymentMethodsDraft.current = null;
       setDraft(normalizeDraft(result.draft));
       setMessage("Quote saved for your user.");
     } catch (error) {
@@ -173,7 +185,7 @@ export function QuoteShell() {
           <label>Quote date<input type="date" value={draft.quoteDate} onChange={(event) => updateQuoteDate(event.target.value)} /></label>
         </div>
         <div className={styles.paper} id="quote-paper">
-          <div className={styles.logo}>SMART<span>TAX</span>RETURNS</div>
+          <Image className={styles.logo} src="/brand/logo-wordmark.png" alt="Smart Tax Returns" width={480} height={53} priority />
           <div className={styles.table}>
             <div className={styles.tableHead}><strong>Valor</strong><strong>Serviço</strong></div>
             {draft.services.map((item) => (
@@ -201,7 +213,12 @@ export function QuoteShell() {
             </div>
             <p>Payment: <strong>{draft.installments} × {money(draft.installmentAmount || suggestedInstallment)}</strong></p>
             <h3>💳 Formas de pagamento</h3>
-            <textarea value={draft.paymentMethods} onChange={(event) => update({ paymentMethods: event.target.value })} placeholder={"Zelle: ...\nCard (6% fee)"} />
+            <div className={styles.paymentMethodsBox}>
+              <div className={styles.descriptionToolbar} aria-label="Payment methods formatting">
+                <button type="button" title="Bold" aria-label="Bold" onMouseDown={(event) => event.preventDefault()} onClick={formatPaymentMethods}><Bold size={14} /></button>
+              </div>
+              <div id="quote-payment-methods" className={styles.paymentMethodsEditor} contentEditable suppressContentEditableWarning data-placeholder={"Zelle: ...\nCard (6% fee)"} dangerouslySetInnerHTML={{ __html: editorHtml(paymentMethodsDraft.current ?? draft.paymentMethods) }} onInput={(event) => { paymentMethodsDraft.current = sanitizeDescription(event.currentTarget.innerHTML); }} />
+            </div>
           </div>
         </div>
       </section>
