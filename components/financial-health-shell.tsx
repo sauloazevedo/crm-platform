@@ -28,6 +28,7 @@ export function FinancialHealthShell() {
   const [selectedYear, setSelectedYear] = useState("all");
   const [selectedMonth, setSelectedMonth] = useState<PeriodMonth>("all");
   const [activeCostTable, setActiveCostTable] = useState<CostKind | null>(null);
+  const [expandedRevenueService, setExpandedRevenueService] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -60,26 +61,45 @@ export function FinancialHealthShell() {
   const chartMax = Math.max(1, ...monthlyRows.flatMap((row) => [row.revenue, row.costs]));
   const recentExpenses = useMemo(() => [...visibleEntries].sort((a, b) => b.amount - a.amount).slice(0, 5), [visibleEntries]);
   const topRevenueServices = useMemo(() => {
-    const byService = new Map<string, { description: string; revenue: number; saleCount: number }>();
-    visibleTasks.forEach(({ services }) => services.forEach((service) => {
+    const byService = new Map<string, {
+      description: string;
+      revenue: number;
+      saleCount: number;
+      sources: Map<string, { taskTitle: string; revenue: number; saleCount: number }>;
+    }>();
+    visibleTasks.forEach((task) => task.services.forEach((service) => {
       if (service.revenue <= 0) return;
       const description = service.description.trim() || "Uncategorized service";
       const key = description.toLocaleLowerCase();
-      const current = byService.get(key) ?? { description, revenue: 0, saleCount: 0 };
+      const current = byService.get(key) ?? { description, revenue: 0, saleCount: 0, sources: new Map() };
+      const source = current.sources.get(task.taskId) ?? { taskTitle: task.taskTitle, revenue: 0, saleCount: 0 };
       current.revenue += service.revenue;
       current.saleCount += 1;
+      source.revenue += service.revenue;
+      source.saleCount += 1;
+      current.sources.set(task.taskId, source);
       byService.set(key, current);
     }));
     return Array.from(byService.values())
       .sort((left, right) => right.revenue - left.revenue)
       .slice(0, 5);
   }, [visibleTasks]);
-  const topRevenueTasks = topRevenueServices.map((service) => ({
-    taskId: service.description.toLocaleLowerCase(),
-    taskTitle: service.description,
-    services: Array.from({ length: service.saleCount }),
-    revenue: service.revenue,
-  }));
+  const topRevenueTasks = topRevenueServices.map((service) => {
+    const serviceKey = service.description.toLocaleLowerCase();
+    const isExpanded = expandedRevenueService === serviceKey;
+    const sources = Array.from(service.sources.entries()).sort(([, left], [, right]) => right.revenue - left.revenue);
+    return {
+      taskId: serviceKey,
+      taskTitle: <>
+        <button type="button" className={styles.serviceDrilldownButton} onClick={() => setExpandedRevenueService((current) => current === serviceKey ? null : serviceKey)} aria-expanded={isExpanded}>
+          {service.description}
+        </button>
+        {isExpanded ? <span className={styles.serviceSources}>{sources.map(([taskId, source]) => <span key={taskId}><span>{source.taskTitle}</span><b>{money(source.revenue)}</b></span>)}</span> : null}
+      </>,
+      services: Array.from({ length: service.saleCount }),
+      revenue: service.revenue,
+    };
+  });
   const stateCounts = useMemo(() => { const counts = new Map<string, number>(); leads.forEach((lead) => { const state = leadState(lead); if (state) counts.set(state, (counts.get(state) ?? 0) + 1); }); return Array.from(counts, ([state, count]) => ({ state, count, position: stateCoordinates[state] })).filter((item) => item.position).sort((a, b) => b.count - a.count); }, [leads]);
   const mappedCustomers = stateCounts.reduce((sum, item) => sum + item.count, 0);
   const selectedPeriod = `${selectedMonth === "all" ? "All months" : monthName(selectedMonth)}${selectedYear === "all" ? " · All years" : ` · ${selectedYear}`}`;
