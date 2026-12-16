@@ -246,6 +246,7 @@ export type TaskBoardTask = {
   leadName?: string | null;
   status?: "todo" | "in_progress" | "done";
   hidden?: boolean;
+  includeInFinancialHealth?: boolean;
   walletItems?: Array<{
     id: string;
     description: string;

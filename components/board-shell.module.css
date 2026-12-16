@@ -630,13 +630,48 @@
 
 .taskStatusActionRow {
   display: grid;
-  grid-template-columns: minmax(180px, 0.45fr) minmax(220px, 0.55fr);
+  grid-template-columns: minmax(150px, 0.45fr) minmax(230px, 0.7fr) minmax(190px, 0.55fr);
   gap: 12px;
   align-items: end;
 }
 
 .taskStatusActionRow .engagementLetterButton {
   min-height: 40px;
+}
+
+.financialHealthToggle {
+  display: flex !important;
+  align-items: center;
+  gap: 9px;
+  min-height: 40px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--surface) 92%, #e8f2ff);
+  cursor: pointer;
+}
+
+.financialHealthToggle input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: #235db9;
+}
+
+.financialHealthToggle span {
+  display: grid;
+  gap: 1px;
+}
+
+.financialHealthToggle strong {
+  color: var(--text);
+  font-size: 0.76rem;
+}
+
+.financialHealthToggle small {
+  color: var(--muted);
+  font-size: 0.68rem;
+  line-height: 1.25;
 }
 
 .taskModal > label + label,

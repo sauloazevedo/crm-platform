@@ -78,6 +78,7 @@ type Task = {
   leadSearch?: string;
   status: TaskStatus;
   hidden?: boolean;
+  includeInFinancialHealth?: boolean;
   walletItems?: WalletItem[];
   installments?: TaskInstallment[];
 };
@@ -104,6 +105,7 @@ type DraftTask = {
   newLeadPhone: string;
   isCreatingLead: boolean;
   status: TaskStatus;
+  includeInFinancialHealth: boolean;
   walletItems: WalletDraftItem[];
   installments: TaskInstallmentDraft[];
 };
@@ -125,6 +127,7 @@ const emptyTaskDraft: DraftTask = {
   newLeadPhone: "",
   isCreatingLead: false,
   status: "todo",
+  includeInFinancialHealth: false,
   walletItems: defaultWalletItems,
   installments: [],
 };
@@ -383,6 +386,7 @@ function normalizeBoard(lanes: Lane[]): Lane[] {
           createdAt: task.createdAt ?? getTodayDate(),
           status: normalizeTaskStatus(task.status),
           hidden: task.hidden === true,
+          includeInFinancialHealth: task.includeInFinancialHealth !== false,
           walletItems: task.walletItems ?? [],
           installments: task.installments ?? [],
         }))
@@ -475,6 +479,7 @@ export function BoardShell({
     leadId?: string | null;
     leadSearch: string;
     status: TaskStatus;
+    includeInFinancialHealth: boolean;
     walletItems: WalletDraftItem[];
     installments: TaskInstallmentDraft[];
   } | null>(null);
@@ -1904,6 +1909,7 @@ export function BoardShell({
       leadSearch: leadName || "",
       leadName: leadName || null,
       status: draft.status,
+      includeInFinancialHealth: draft.includeInFinancialHealth,
       walletItems,
       installments: toInstallments(draft.installments),
     };
@@ -1940,6 +1946,7 @@ export function BoardShell({
       leadId: task.leadId,
       leadSearch: getTaskLeadName(task),
       status: normalizeTaskStatus(task.status),
+      includeInFinancialHealth: task.includeInFinancialHealth !== false,
       walletItems: toWalletDraftItems(task.walletItems),
       installments: toInstallmentDrafts(task.installments),
     });
@@ -1962,6 +1969,7 @@ export function BoardShell({
                     leadId: editingTask.leadId || null,
                     leadName: editingTask.leadId ? getLeadName(editingTask.leadId) || editingTask.leadSearch : null,
                     status: editingTask.status,
+                    includeInFinancialHealth: editingTask.includeInFinancialHealth,
                     walletItems: toWalletItems(editingTask.walletItems, editingTask.title.trim()),
                     installments: toInstallments(editingTask.installments),
                   }
@@ -2994,6 +3002,21 @@ export function BoardShell({
                   <option value="in_progress">In progress</option>
                   <option value="done">Done</option>
                 </select>
+              </label>
+              <label className={styles.financialHealthToggle}>
+                <input
+                  type="checkbox"
+                  checked={editingTask.includeInFinancialHealth}
+                  onChange={(event) =>
+                    setEditingTask((current) =>
+                      current ? { ...current, includeInFinancialHealth: event.target.checked } : current
+                    )
+                  }
+                />
+                <span>
+                  <strong>Include in Financial Health</strong>
+                  <small>Count this task&apos;s Wallet revenue and costs.</small>
+                </span>
               </label>
               {getLeadById(editingTask.leadId) ? (
                 <button
