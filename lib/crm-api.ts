@@ -212,7 +212,8 @@ export type WalletBill = {
 
 export type WalletBillInput = {
   title: string;
-  amount: number;
+  /** Calculated server-side from revenue in the linked task Wallet services. */
+  amount?: number;
   status?: WalletBillStatus;
   dueDate?: string;
   notes?: string;
@@ -247,6 +248,12 @@ export type TaskBoardTask = {
   status?: "todo" | "in_progress" | "done";
   hidden?: boolean;
   includeInFinancialHealth?: boolean;
+  createdBy?: {
+    id: string;
+    firstName?: string | null;
+    lastName?: string | null;
+    whatsappColor?: string | null;
+  } | null;
   walletItems?: Array<{
     id: string;
     description: string;

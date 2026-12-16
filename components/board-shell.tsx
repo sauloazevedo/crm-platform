@@ -44,6 +44,8 @@ import crmStyles from "./crm-shell.module.css";
 
 type TaskStatus = "todo" | "in_progress" | "done";
 type TaskStatusFilter = "all" | TaskStatus;
+type TaskCreator = { id: string; firstName?: string | null; lastName?: string | null; whatsappColor?: string | null };
+const taskCreatorColors: Record<string, string> = { blue: "#168aaf", pink: "#d85c93", green: "#3c9b72", orange: "#d9823b", purple: "#7a69b8", teal: "#3a9e9a" };
 
 type TaskRichTextEditorProps = {
   value: string;
@@ -87,6 +89,7 @@ type Task = {
   status: TaskStatus;
   hidden?: boolean;
   includeInFinancialHealth?: boolean;
+  createdBy?: TaskCreator | null;
   walletItems?: WalletItem[];
   installments?: TaskInstallment[];
 };
@@ -248,6 +251,18 @@ function getTaskStatusLabel(status: TaskStatus) {
   }
 
   return "In progress";
+}
+
+function taskCreatorName(creator?: TaskCreator | null) {
+  return [creator?.firstName, creator?.lastName].filter(Boolean).join(" ") || "Unknown user";
+}
+
+function taskCreatorInitial(creator?: TaskCreator | null) {
+  return taskCreatorName(creator).slice(0, 1).toUpperCase();
+}
+
+function taskCreatorColor(creator?: TaskCreator | null) {
+  return taskCreatorColors[creator?.whatsappColor || "blue"] || taskCreatorColors.blue;
 }
 
 function toRichTextHtml(value: string) {
@@ -2000,6 +2015,12 @@ export function BoardShell({
       leadName: leadName || null,
       status: draft.status,
       includeInFinancialHealth: draft.includeInFinancialHealth,
+      createdBy: auth.user?.id ? {
+        id: auth.user.id,
+        firstName: auth.user.firstName,
+        lastName: auth.user.lastName,
+        whatsappColor: auth.user.whatsappColor,
+      } : null,
       walletItems,
       installments: toInstallments(draft.installments),
     };
@@ -2620,6 +2641,7 @@ export function BoardShell({
                     const attachedLead = getLeadById(task.leadId);
                     const attachedLeadName = attachedLead ? getFullName(attachedLead) : task.leadName ?? "";
                     const attachedLeadInitials = getLeadInitials(attachedLeadName) || "L";
+                    const creatorName = taskCreatorName(task.createdBy);
 
                     return (
                       <div
@@ -2719,26 +2741,9 @@ export function BoardShell({
                                 <button type="button" className={styles.taskIconAction} onClick={() => startEditingTask(lane.id, task.id)} aria-label="Edit task" title="Edit task">
                                   <Pencil size={12} strokeWidth={2} aria-hidden="true" />
                                 </button>
-                                <label
-                                  className={`${styles.taskStatusControl} ${
-                                    task.status === "done" ? styles.taskStatusDone : styles.taskStatusInProgress
-                                  }`}
-                                >
-                                  <select
-                                    aria-label="Task status"
-                                    value={task.status}
-                                    onChange={(event) =>
-                                      changeTaskStatus(
-                                        lane.id,
-                                        task.id,
-                                        event.target.value === "done" ? "done" : "in_progress"
-                                      )
-                                    }
-                                  >
-                                    <option value="in_progress">In progress</option>
-                                    <option value="done">Done</option>
-                                  </select>
-                                </label>
+                                <span className={styles.taskCreatorAvatar} style={{ backgroundColor: taskCreatorColor(task.createdBy) }} title={`Created by ${creatorName}`} aria-label={`Created by ${creatorName}`}>
+                                  {taskCreatorInitial(task.createdBy)}
+                                </span>
                               </div>
                               <time className={styles.taskCreatedDate} dateTime={task.createdAt ?? undefined}>
                                 {formatTaskCreatedDate(task.createdAt)}

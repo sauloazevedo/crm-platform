@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Plus, Trash2 } from "lucide-react";
 import {
@@ -67,7 +67,6 @@ export function WalletShell() {
   const [message, setMessage] = useState<string | null>(null);
   const [isCreating, setIsCreating] = useState(false);
   const [title, setTitle] = useState("");
-  const [amount, setAmount] = useState("");
   const [taskQuery, setTaskQuery] = useState("");
   const [selectedTaskIds, setSelectedTaskIds] = useState<string[]>([]);
   const [expandedBillId, setExpandedBillId] = useState<string | null>(null);
@@ -136,10 +135,6 @@ export function WalletShell() {
     void loadBills(1);
   }, []);
 
-  const suggestedAmount = useMemo(
-    () => selectedTaskIds.reduce((sum, id) => sum + taskRevenue(catalog.tasks.find((task) => task.id === id) ?? { id, title: "" }), 0),
-    [catalog.tasks, selectedTaskIds]
-  );
   const selectedTasks = catalog.tasks.filter((task) => selectedTaskIds.includes(task.id));
   const visibleTasks = catalog.tasks.filter((task) =>
     `${task.title} ${task.leadName ?? ""}`.toLocaleLowerCase().includes(taskQuery.trim().toLocaleLowerCase())
@@ -207,7 +202,6 @@ export function WalletShell() {
     try {
       const response = await updateWalletBill(bill.id, {
         title: bill.title,
-        amount: bill.amount,
         status: bill.status,
         dueDate: bill.dueDate ?? "",
         notes: bill.notes ?? "",
@@ -232,7 +226,6 @@ export function WalletShell() {
     try {
       const response = await updateWalletBill(bill.id, {
         title: bill.title,
-        amount: bill.amount,
         status: bill.status,
         dueDate: bill.dueDate ?? "",
         notes: bill.notes ?? "",
@@ -253,13 +246,11 @@ export function WalletShell() {
       setMessage(null);
       const response = await createWalletBill({
         title: title.trim(),
-        amount: Number(amount || suggestedAmount || 0),
         status: "draft",
         taskIds: selectedTaskIds,
       });
       setBills((current) => [response.bill, ...current]);
       setTitle("");
-      setAmount("");
       setTaskQuery("");
       setSelectedTaskIds([]);
       setIsCreating(false);
@@ -282,7 +273,6 @@ export function WalletShell() {
     try {
       const response = await updateWalletBill(bill.id, {
         title: bill.title,
-        amount: bill.amount,
         status,
         dueDate: bill.dueDate ?? "",
         notes: bill.notes ?? "",
@@ -340,16 +330,10 @@ export function WalletShell() {
       : item));
 
     try {
-      const response = await updateWalletBill(bill.id, {
-        title: currentBill.title,
-        amount: currentBill.amount,
-        status: currentBill.status,
-        dueDate: currentBill.dueDate ?? "",
-        notes: currentBill.notes ?? "",
-        taskIds: currentBill.taskIds,
-        installments: currentBill.installments.map((row) => ({ id: row.id, ...installmentPayload(row.id === installment.id ? nextInstallment : row) })),
-      });
-      setBills((current) => current.map((item) => item.id === bill.id ? response.bill : item));
+      const response = await updateWalletBillInstallment(bill.id, installment.id, installmentPayload(nextInstallment));
+      setBills((current) => current.map((item) => item.id === bill.id
+        ? { ...item, installments: item.installments.map((row) => row.id === installment.id ? response.installment : row) }
+        : item));
       setInstallmentDrafts((current) => ({
         ...current,
         [`${bill.id}:${installment.id}`]: {
@@ -371,6 +355,38 @@ export function WalletShell() {
       await saveInstallmentPatch(bill, installment, { amount: normalizedAmount, dueDate: draft.dueDate });
     } finally {
       setSavingInstallmentId((current) => current === installment.id ? null : current);
+    }
+  }
+
+  async function reconcileInstallmentPlan(bill: WalletBill) {
+    const scheduledTotal = bill.installments.reduce((sum, item) => sum + Number(item.amount || 0), 0);
+    const difference = Math.round((bill.amount - scheduledTotal) * 100) / 100;
+    if (Math.abs(difference) < 0.005) return;
+    const adjustableInstallment = [...bill.installments].reverse().find((item) => item.status !== "paid");
+    if (!adjustableInstallment) {
+      setMessage("The plan differs from the linked services, but every installment is paid. Review it manually before changing the Bill.");
+      return;
+    }
+    const adjustedAmount = Math.round((adjustableInstallment.amount + difference) * 100) / 100;
+    if (adjustedAmount < 0) {
+      setMessage("The plan exceeds the linked-service total by more than its last open installment. Adjust the installments manually.");
+      return;
+    }
+    setSavingInstallmentId(adjustableInstallment.id);
+    try {
+      const response = await updateWalletBillInstallment(bill.id, adjustableInstallment.id, installmentPayload({ ...adjustableInstallment, amount: adjustedAmount }));
+      setBills((current) => current.map((item) => item.id === bill.id
+        ? { ...item, installments: item.installments.map((row) => row.id === adjustableInstallment.id ? response.installment : row) }
+        : item));
+      setInstallmentDrafts((current) => ({
+        ...current,
+        [`${bill.id}:${adjustableInstallment.id}`]: { amount: String(response.installment.amount), dueDate: response.installment.dueDate ?? "" },
+      }));
+      setMessage("Installment plan reconciled to the linked services.");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "We could not reconcile this installment plan.");
+    } finally {
+      setSavingInstallmentId((current) => current === adjustableInstallment.id ? null : current);
     }
   }
 
@@ -448,9 +464,9 @@ export function WalletShell() {
                 {selectedTasks.length > 0 ? <div className={styles.walletSelectedTasks}>{selectedTasks.map((task) => <button key={task.id} type="button" onClick={() => toggleId(task.id, selectedTaskIds, setSelectedTaskIds)}>{task.title} ×</button>)}</div> : null}
               </div>
             </div>
-            <div className={styles.walletSelectionTotals}><span>Selected services: <strong>{selectedTasks.length}</strong></span><span>Total cost: <strong>{money(selectedCost)}</strong></span><span>Total charged: <strong>{money(selectedRevenue || suggestedAmount)}</strong></span></div>
-            <label className={styles.walletAmountOverride}><span>Bill amount (defaults to total charged)</span><input type="number" min="0" step="0.01" value={amount} onChange={(event) => setAmount(event.target.value)} placeholder={String(selectedRevenue || suggestedAmount || 0)} /></label>
-            <button type="button" className={styles.walletCreateButton} onClick={handleCreateBill} disabled={!title.trim() || selectedTaskIds.length === 0}>Create Bill</button>
+            <div className={styles.walletSelectionTotals}><span>Selected tasks: <strong>{selectedTasks.length}</strong></span><span>Total cost: <strong>{money(selectedCost)}</strong></span><span>Services billed: <strong>{money(selectedRevenue)}</strong></span></div>
+            <p className={styles.walletAmountOverride}>The Bill amount is calculated from the revenue of the linked Wallet services.</p>
+            <button type="button" className={styles.walletCreateButton} onClick={handleCreateBill} disabled={!title.trim() || selectedTaskIds.length === 0 || selectedRevenue <= 0}>Create Bill</button>
           </div>
         </div>
       ) : null}
@@ -540,10 +556,12 @@ export function WalletShell() {
           const isRealized = bill.status === "paid";
           const paymentState = billPaymentState(bill);
           const scheduledTotal = bill.installments.reduce((sum, item) => sum + Number(item.amount || 0), 0);
-          const paymentTotal = scheduledTotal || bill.amount;
+          const paymentTotal = bill.amount;
           const paymentProgress = paymentTotal > 0 ? Math.min(100, Math.round((paid / paymentTotal) * 100)) : 0;
           const remainingInstallments = bill.installments.filter((item) => item.status !== "paid").length;
           const paidInstallments = bill.installments.length - remainingInstallments;
+          const planDifference = Math.round((bill.amount - scheduledTotal) * 100) / 100;
+          const planMatchesServices = Math.abs(planDifference) < 0.005;
             return (
             <article key={bill.id} className={`${styles.walletBillCard} ${styles[`walletBillCard${paymentState[0].toUpperCase()}${paymentState.slice(1)}`]}`}>
               <div className={styles.walletBillSummary} onClick={() => toggleBillExpanded(bill.id)} role="button" tabIndex={0} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") toggleBillExpanded(bill.id); }}>
@@ -555,7 +573,7 @@ export function WalletShell() {
                     <button type="button" className={styles.walletDeleteButton} onClick={(event) => { event.stopPropagation(); void handleDeleteBill(bill); }} aria-label="Delete Bill"><Trash2 size={15} /></button>
                   </div>
                 </div>
-                <div className={styles.walletBillStats}><div><span>Charged</span><strong>{money(bill.amount)}</strong></div><div><span>Paid</span><strong>{money(paid)}</strong></div><div><span>Status</span><strong>{bill.status}</strong></div></div>
+                <div className={styles.walletBillStats}><div><span>Services billed</span><strong>{money(bill.amount)}</strong></div><div><span>Paid</span><strong>{money(paid)}</strong></div><div><span>Status</span><strong>{bill.status}</strong></div></div>
                 <div className={styles.walletPaymentProgress}><div className={styles.walletPaymentProgressTrack}><span style={{ width: `${paymentProgress}%` }} /></div><div><span>{paymentProgress}% paid</span><span>{bill.installments.length > 0 ? `${paidInstallments} of ${bill.installments.length} installments paid` : "No installments yet"}</span></div></div>
               </div>
               {isExpanded ? <div className={styles.walletBillDetails}>
@@ -572,7 +590,7 @@ export function WalletShell() {
                   <div className={styles.walletServiceTotal}><span>Total services</span><strong>{money(serviceTotal)}</strong></div>
                 </div>
                 <div className={styles.walletDetailSection}><strong>Leads</strong>{bill.leads.length > 0 ? <div className={styles.walletBillTasks}>{bill.leads.map((lead) => <button type="button" className={styles.walletLeadLink} onClick={() => setLeadEditorId(lead.id)} key={lead.id}><b>{lead.name}</b><small>Edit lead details</small></button>)}</div> : <span className={styles.walletEmpty}>No leads linked.</span>}</div>
-                <div className={styles.walletDetailSection}><div className={styles.walletDetailSectionHeader}><strong>Installments</strong><button type="button" onClick={() => void addInstallment(bill)}>+ Installment</button></div><div className={styles.walletInstallmentList}>{bill.installments.map((installment) => {
+                <div className={styles.walletDetailSection}><div className={styles.walletDetailSectionHeader}><strong>Installments</strong><button type="button" onClick={() => void addInstallment(bill)}>+ Installment</button></div><div className={styles.walletInstallmentPlan}><span>{planMatchesServices ? "Plan matches linked services" : planDifference > 0 ? `${money(planDifference)} still to schedule` : `Plan exceeds services by ${money(Math.abs(planDifference))}`}</span><strong>{money(scheduledTotal)} planned</strong>{!planMatchesServices ? <button type="button" onClick={() => void reconcileInstallmentPlan(bill)}>Reconcile plan</button> : null}</div><div className={styles.walletInstallmentList}>{bill.installments.map((installment) => {
                   const draft = installmentDrafts[`${bill.id}:${installment.id}`] ?? { amount: String(installment.amount), dueDate: installment.dueDate ?? "" };
                   return <div key={installment.id} className={styles.walletInstallmentRow}>
                     <input className={styles.walletInstallmentDate} type="date" value={draft.dueDate} onChange={(event) => setInstallmentDrafts((current) => ({ ...current, [`${bill.id}:${installment.id}`]: { ...draft, dueDate: event.target.value } }))} />

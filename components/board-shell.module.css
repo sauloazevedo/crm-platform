@@ -486,54 +486,17 @@
   background: #f8fafc;
 }
 
-.taskStatusControl {
-  display: block;
-  margin-top: auto;
-  padding: 0;
-  border-radius: 7px;
-  border: 0;
-  background: transparent;
-}
-
-.taskStatusControl span {
-  font-size: 0.72rem;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-.taskStatusControl select {
-  width: 90px;
-  min-width: 90px;
-  border-radius: 7px;
-  border: 1px solid #f2c971;
-  min-height: 30px;
-  padding: 4px 8px;
-  font-size: 0.68rem;
-  font-weight: 800;
-  cursor: pointer;
-  outline: none;
-  appearance: none;
-  text-align: center;
-}
-
-.taskStatusInProgress {
-  color: #7d3f0d;
-}
-
-.taskStatusInProgress select {
-  background: #fff0c8;
-  color: #f0a500;
-}
-
-.taskStatusDone {
-  color: #cbd5e1;
-}
-
-.taskStatusDone select {
-  background: #eef1f2;
-  color: #68747a;
-  border-color: #ccd4d7;
+.taskCreatorAvatar {
+  display: inline-grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  color: #fff;
+  font-size: .68rem;
+  font-weight: 900;
+  box-shadow: 0 1px 4px rgba(20, 42, 73, .18);
 }
 
 .hideTaskButton {
@@ -1967,14 +1930,6 @@
 
   .taskFooterActions {
     flex-wrap: wrap;
-  }
-
-  .taskStatusControl {
-    flex: 1 1 150px;
-  }
-
-  .taskStatusControl select {
-    width: 100%;
   }
 
   .taskCreatedDate {
