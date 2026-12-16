@@ -45,6 +45,14 @@ import crmStyles from "./crm-shell.module.css";
 type TaskStatus = "todo" | "in_progress" | "done";
 type TaskStatusFilter = "all" | TaskStatus;
 
+type TaskRichTextEditorProps = {
+  value: string;
+  onChange: (value: string) => void;
+  onBlur?: (value: string) => void;
+  placeholder: string;
+  compact?: boolean;
+};
+
 type WalletItem = {
   id: string;
   description: string;
@@ -240,6 +248,88 @@ function getTaskStatusLabel(status: TaskStatus) {
   }
 
   return "In progress";
+}
+
+function toRichTextHtml(value: string) {
+  const containsEditorMarkup = /<\/?(?:a|b|blockquote|br|div|em|h1|h2|i|li|ol|p|strong|u|ul)\b/i.test(value);
+  if (containsEditorMarkup) return value;
+
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/\n/g, "<br>");
+}
+
+function TaskRichTextEditor({ value, onChange, onBlur, placeholder, compact = false }: TaskRichTextEditorProps) {
+  const editorRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const editor = editorRef.current;
+    if (!editor || document.activeElement === editor) return;
+    const nextValue = toRichTextHtml(value);
+    if (editor.innerHTML !== nextValue) editor.innerHTML = nextValue;
+  }, [value]);
+
+  function emitChange() {
+    const html = editorRef.current?.innerHTML ?? "";
+    onChange(html === "<br>" ? "" : html);
+  }
+
+  function runCommand(command: string, commandValue?: string) {
+    editorRef.current?.focus();
+    document.execCommand(command, false, commandValue);
+    emitChange();
+  }
+
+  function addLink() {
+    const href = window.prompt("Enter the link URL");
+    if (!href?.trim()) return;
+
+    try {
+      const protocol = new URL(href, window.location.origin).protocol;
+      if (!["http:", "https:", "mailto:"].includes(protocol)) return;
+      runCommand("createLink", href.trim());
+    } catch {
+      return;
+    }
+  }
+
+  const actions = [
+    { label: "Sans Serif", title: "Sans Serif", action: () => runCommand("fontName", "Arial") },
+    { label: "Normal", title: "Normal text", action: () => runCommand("formatBlock", "p") },
+    { label: "B", title: "Bold", action: () => runCommand("bold") },
+    { label: "I", title: "Italic", action: () => runCommand("italic") },
+    { label: "U", title: "Underline", action: () => runCommand("underline") },
+    { label: "H1", title: "Heading 1", action: () => runCommand("formatBlock", "h1") },
+    { label: "H2", title: "Heading 2", action: () => runCommand("formatBlock", "h2") },
+    { label: "❝", title: "Quote", action: () => runCommand("formatBlock", "blockquote") },
+    { label: "•", title: "Bulleted list", action: () => runCommand("insertUnorderedList") },
+    { label: "1.", title: "Numbered list", action: () => runCommand("insertOrderedList") },
+    { label: "Link", title: "Add link", action: addLink },
+  ];
+
+  return <div className={`${styles.richTextEditor} ${compact ? styles.richTextEditorCompact : ""}`}>
+    <div className={styles.richToolbar} role="toolbar" aria-label="Text formatting">
+      {actions.map((item) => <button key={item.title} type="button" title={item.title} aria-label={item.title} onMouseDown={(event) => event.preventDefault()} onClick={item.action}>{item.label}</button>)}
+    </div>
+    <div
+      ref={editorRef}
+      className={styles.richEditorContent}
+      contentEditable
+      suppressContentEditableWarning
+      role="textbox"
+      aria-multiline="true"
+      data-placeholder={placeholder}
+      onInput={emitChange}
+      onBlur={() => onBlur?.(editorRef.current?.innerHTML === "<br>" ? "" : editorRef.current?.innerHTML ?? "")}
+      onPaste={(event) => {
+        event.preventDefault();
+        document.execCommand("insertText", false, event.clipboardData.getData("text/plain"));
+        emitChange();
+      }}
+    />
+  </div>;
 }
 
 function formatTaskCreatedDate(value?: string | null) {
@@ -2913,23 +3003,10 @@ export function BoardShell({
 
             <section className={styles.richEditorPanel}>
               <span>Description</span>
-              <div className={styles.richToolbar} aria-hidden="true">
-                <button type="button">Sans Serif</button>
-                <button type="button">Normal</button>
-                <button type="button">B</button>
-                <button type="button">I</button>
-                <button type="button">U</button>
-                <button type="button">H1</button>
-                <button type="button">H2</button>
-                <button type="button">"</button>
-                <button type="button">•</button>
-                <button type="button">≡</button>
-                <button type="button">Link</button>
-              </div>
-              <textarea
+              <TaskRichTextEditor
                 value={editingTask.notes}
-                onChange={(event) =>
-                  setEditingTask((current) => (current ? { ...current, notes: event.target.value } : current))
+                onChange={(notes) =>
+                  setEditingTask((current) => (current ? { ...current, notes } : current))
                 }
                 placeholder="Type here..."
               />
@@ -3408,29 +3485,21 @@ export function BoardShell({
                         </div>
 
                         {!isCollapsed ? (
-                          <div className={styles.miniRichEditor}>
-                            <div aria-hidden="true">
-                              <button type="button">Sans Serif</button>
-                              <button type="button">Normal</button>
-                              <button type="button">B</button>
-                              <button type="button">I</button>
-                              <button type="button">U</button>
-                            </div>
-                            <textarea
-                              value={log.description ?? ""}
-                              onChange={(event) =>
+                          <TaskRichTextEditor
+                            compact
+                            value={log.description ?? ""}
+                            onChange={(description) =>
                                 setLeadEditorLogs((current) =>
                                   current.map((item) =>
-                                    item.id === log.id ? { ...item, description: event.target.value } : item
+                                    item.id === log.id ? { ...item, description } : item
                                   )
                                 )
                               }
-                              onBlur={(event) =>
-                                void updateLeadLogDraft(log.id, { description: event.target.value })
+                            onBlur={(description) =>
+                              void updateLeadLogDraft(log.id, { description })
                               }
-                              placeholder="Type log details..."
-                            />
-                          </div>
+                            placeholder="Type log details..."
+                          />
                         ) : null}
                       </article>
                     );
@@ -3507,20 +3576,12 @@ export function BoardShell({
                             </div>
                             <label>
                               <span>Description</span>
-                              <div className={styles.miniRichEditor}>
-                                <div aria-hidden="true">
-                                  <button type="button">Sans Serif</button>
-                                  <button type="button">Normal</button>
-                                  <button type="button">B</button>
-                                  <button type="button">I</button>
-                                  <button type="button">U</button>
-                                </div>
-                                <textarea
-                                  value={draft.notes}
-                                  onChange={(event) => updateLeadTaskDraft(task.id, { notes: event.target.value })}
-                                  placeholder="Task description"
-                                />
-                              </div>
+                              <TaskRichTextEditor
+                                compact
+                                value={draft.notes}
+                                onChange={(notes) => updateLeadTaskDraft(task.id, { notes })}
+                                placeholder="Task description"
+                              />
                             </label>
                             {renderWalletEditor({
                               items: draft.walletItems,

@@ -1178,14 +1178,26 @@
   font-weight: 800;
 }
 
-.richEditorPanel textarea {
+.richEditorContent {
   min-height: 240px;
   padding: 10px;
-  resize: vertical;
+  overflow: auto;
   border-radius: 0 0 7px 7px;
+  border: 1px solid var(--line);
+  border-top: 0;
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--text);
   font: inherit;
   line-height: 1.6;
+  outline: none;
+  white-space: pre-wrap;
 }
+
+.richEditorContent:empty::before { content: attr(data-placeholder); color: var(--muted); pointer-events: none; }
+.richEditorContent:focus { border-color: var(--accent-cool); }
+.richEditorContent h1, .richEditorContent h2 { margin: .3em 0; }
+.richEditorContent blockquote { margin: .6em 0; padding-left: 12px; border-left: 3px solid var(--accent-cool); color: var(--muted); }
+.richEditorContent ul, .richEditorContent ol { padding-left: 24px; }
 
 .modalActionRow {
   display: flex;
@@ -1522,18 +1534,18 @@
   background: #1b1c20;
 }
 
-.leadTaskLogCard .miniRichEditor div {
+.leadTaskLogCard .richToolbar {
   border-color: rgba(50, 71, 85, 0.16);
   background: #f9f9f9;
 }
 
-.leadTaskLogCard .miniRichEditor div button {
+.leadTaskLogCard .richToolbar button {
   border-color: rgba(50, 71, 85, 0.16);
   background: #ffffff;
   color: #1b1c20;
 }
 
-.leadTaskLogCard .miniRichEditor textarea {
+.leadTaskLogCard .richEditorContent {
   border-color: rgba(50, 71, 85, 0.16);
   background: #ffffff;
   color: #1b1c20;
@@ -1556,41 +1568,20 @@
   cursor: pointer;
 }
 
-.miniRichEditor {
-  display: grid;
+.richTextEditor { display: grid; }
+
+.richTextEditorCompact .richToolbar {
+  gap: 5px;
+  padding: 7px;
 }
 
-.miniRichEditor div {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  padding: 8px;
-  border-radius: 7px 7px 0 0;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  background: rgba(255, 255, 255, 0.06);
-}
-
-.miniRichEditor div button {
+.richTextEditorCompact .richToolbar button {
   min-height: 26px;
-  padding: 0 8px;
-  border-radius: 6px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  background: rgba(255, 255, 255, 0.04);
-  color: var(--text);
   font-size: 0.7rem;
-  font-weight: 800;
 }
 
-.miniRichEditor textarea {
+.richTextEditorCompact .richEditorContent {
   min-height: 130px;
-  padding: 10px;
-  resize: vertical;
-  border: 1px solid var(--line);
-  border-top: 0;
-  border-radius: 0 0 7px 7px;
-  background: rgba(255, 255, 255, 0.03);
-  color: var(--text);
-  font: inherit;
   line-height: 1.55;
 }
 

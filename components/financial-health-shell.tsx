@@ -59,7 +59,27 @@ export function FinancialHealthShell() {
   }, [entries, taskFinancials, selectedYear, selectedMonth]);
   const chartMax = Math.max(1, ...monthlyRows.flatMap((row) => [row.revenue, row.costs]));
   const recentExpenses = useMemo(() => [...visibleEntries].sort((a, b) => b.amount - a.amount).slice(0, 5), [visibleEntries]);
-  const topRevenueTasks = useMemo(() => [...visibleTasks].filter((task) => task.revenue > 0).sort((a, b) => b.revenue - a.revenue).slice(0, 5), [visibleTasks]);
+  const topRevenueServices = useMemo(() => {
+    const byService = new Map<string, { description: string; revenue: number; saleCount: number }>();
+    visibleTasks.forEach(({ services }) => services.forEach((service) => {
+      if (service.revenue <= 0) return;
+      const description = service.description.trim() || "Uncategorized service";
+      const key = description.toLocaleLowerCase();
+      const current = byService.get(key) ?? { description, revenue: 0, saleCount: 0 };
+      current.revenue += service.revenue;
+      current.saleCount += 1;
+      byService.set(key, current);
+    }));
+    return Array.from(byService.values())
+      .sort((left, right) => right.revenue - left.revenue)
+      .slice(0, 5);
+  }, [visibleTasks]);
+  const topRevenueTasks = topRevenueServices.map((service) => ({
+    taskId: service.description.toLocaleLowerCase(),
+    taskTitle: service.description,
+    services: Array.from({ length: service.saleCount }),
+    revenue: service.revenue,
+  }));
   const stateCounts = useMemo(() => { const counts = new Map<string, number>(); leads.forEach((lead) => { const state = leadState(lead); if (state) counts.set(state, (counts.get(state) ?? 0) + 1); }); return Array.from(counts, ([state, count]) => ({ state, count, position: stateCoordinates[state] })).filter((item) => item.position).sort((a, b) => b.count - a.count); }, [leads]);
   const mappedCustomers = stateCounts.reduce((sum, item) => sum + item.count, 0);
   const selectedPeriod = `${selectedMonth === "all" ? "All months" : monthName(selectedMonth)}${selectedYear === "all" ? " · All years" : ` · ${selectedYear}`}`;
