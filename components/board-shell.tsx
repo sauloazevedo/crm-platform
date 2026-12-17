@@ -18,6 +18,7 @@ import {
   getLeads,
   getLeadLogs,
   getTaskBoard,
+  getWorkspaceAccessUsers,
   saveTaskBoard,
   updateLeadInstallment,
   updateLeadInvoice,
@@ -32,6 +33,7 @@ import {
   type TaskInstallment,
   type TaskProject,
   type UpdateLeadInput,
+  type WorkspaceAccessUser,
 } from "../lib/crm-api";
 import { AddressAutocomplete } from "./address-autocomplete";
 import { LeadResources } from "./lead-resources";
@@ -585,11 +587,13 @@ export function BoardShell({
     leadSearch: string;
     status: TaskStatus;
     includeInFinancialHealth: boolean;
+    createdById: string;
     walletItems: WalletDraftItem[];
     installments: TaskInstallmentDraft[];
   } | null>(null);
   const [draftLeadSearchResults, setDraftLeadSearchResults] = useState<LeadRecord[]>([]);
   const [editingLeadSearchResults, setEditingLeadSearchResults] = useState<LeadRecord[]>([]);
+  const [workspaceUsers, setWorkspaceUsers] = useState<WorkspaceAccessUser[]>([]);
   const [leadSourceResults, setLeadSourceResults] = useState<LeadRecord[]>([]);
   const hasPersistedLaneColorsRef = useRef(false);
   const isPersistingBoardRef = useRef(false);
@@ -776,6 +780,17 @@ export function BoardShell({
 
     return () => window.clearTimeout(timeoutId);
   }, [editingTask]);
+
+  useEffect(() => {
+    if (!editingTask || workspaceUsers.length > 0) return;
+    let isMounted = true;
+    void getWorkspaceAccessUsers()
+      .then((response) => {
+        if (isMounted) setWorkspaceUsers(response.users);
+      })
+      .catch((error) => console.warn("[BoardShell] failed to load workspace users for task creator:", error));
+    return () => { isMounted = false; };
+  }, [editingTask, workspaceUsers.length]);
 
   useEffect(() => {
     const query = (leadEditorForm.leadSourceName ?? "").trim();
@@ -2058,6 +2073,7 @@ export function BoardShell({
       leadSearch: getTaskLeadName(task),
       status: normalizeTaskStatus(task.status),
       includeInFinancialHealth: task.includeInFinancialHealth !== false,
+      createdById: task.createdBy?.id ?? "",
       walletItems: toWalletDraftItems(task.walletItems),
       installments: toInstallmentDrafts(task.installments),
     });
@@ -2081,6 +2097,7 @@ export function BoardShell({
                     leadName: editingTask.leadId ? getLeadName(editingTask.leadId) || editingTask.leadSearch : null,
                     status: editingTask.status,
                     includeInFinancialHealth: editingTask.includeInFinancialHealth,
+                    createdBy: workspaceUsers.find((user) => user.id === editingTask.createdById) ?? taskItem.createdBy,
                     walletItems: toWalletItems(editingTask.walletItems, editingTask.title.trim()),
                     installments: toInstallments(editingTask.installments),
                   }
@@ -2741,7 +2758,7 @@ export function BoardShell({
                                 <button type="button" className={styles.taskIconAction} onClick={() => startEditingTask(lane.id, task.id)} aria-label="Edit task" title="Edit task">
                                   <Pencil size={12} strokeWidth={2} aria-hidden="true" />
                                 </button>
-                                <span className={styles.taskCreatorAvatar} style={{ backgroundColor: taskCreatorColor(task.createdBy) }} title={`Created by ${creatorName}`} aria-label={`Created by ${creatorName}`}>
+                                <span className={styles.taskCreatorAvatar} style={{ color: taskCreatorColor(task.createdBy) }} title={`Created by ${creatorName}`} aria-label={`Created by ${creatorName}`}>
                                   {taskCreatorInitial(task.createdBy)}
                                 </span>
                               </div>
@@ -3004,6 +3021,24 @@ export function BoardShell({
                   setEditingTask((current) => (current ? { ...current, createdAt: event.target.value } : current))
                 }
               />
+            </label>
+
+            <label>
+              <span>Created by</span>
+              <select
+                value={editingTask.createdById}
+                onChange={(event) =>
+                  setEditingTask((current) => (current ? { ...current, createdById: event.target.value } : current))
+                }
+              >
+                <option value="">Not recorded</option>
+                {(workspaceUsers.length > 0 ? workspaceUsers : auth.user ? [auth.user] : []).map((user) => (
+                  <option key={user.id} value={user.id}>
+                    {[user.firstName, user.lastName].filter(Boolean).join(" ") || user.email || "Workspace user"}
+                  </option>
+                ))}
+              </select>
+              <small>Use this to correct older tasks whose creator was not recorded.</small>
             </label>
 
             <section className={styles.richEditorPanel}>

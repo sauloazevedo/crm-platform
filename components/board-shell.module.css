@@ -488,15 +488,17 @@
 
 .taskCreatorAvatar {
   display: inline-grid;
-  width: 28px;
+  min-width: 28px;
   height: 28px;
+  padding: 0 8px;
   place-items: center;
-  border: 2px solid #fff;
-  border-radius: 50%;
-  color: #fff;
+  border: 1px solid rgba(74, 222, 128, .22);
+  border-radius: 5px;
+  background: #123226;
   font-size: .68rem;
   font-weight: 900;
-  box-shadow: 0 1px 4px rgba(20, 42, 73, .18);
+  letter-spacing: .02em;
+  box-shadow: none;
 }
 
 .hideTaskButton {
