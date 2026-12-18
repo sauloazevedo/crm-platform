@@ -267,6 +267,11 @@ function taskCreatorColor(creator?: TaskCreator | null) {
   return taskCreatorColors[creator?.whatsappColor || "blue"] || taskCreatorColors.blue;
 }
 
+function taskCreatorBadgeStyle(creator?: TaskCreator | null) {
+  const color = taskCreatorColor(creator);
+  return { color, backgroundColor: `${color}1F` };
+}
+
 function toRichTextHtml(value: string) {
   const containsEditorMarkup = /<\/?(?:a|b|blockquote|br|div|em|h1|h2|i|li|ol|p|strong|u|ul)\b/i.test(value);
   if (containsEditorMarkup) return value;
@@ -2758,7 +2763,7 @@ export function BoardShell({
                                 <button type="button" className={styles.taskIconAction} onClick={() => startEditingTask(lane.id, task.id)} aria-label="Edit task" title="Edit task">
                                   <Pencil size={12} strokeWidth={2} aria-hidden="true" />
                                 </button>
-                                <span className={styles.taskCreatorAvatar} style={{ color: taskCreatorColor(task.createdBy) }} title={`Created by ${creatorName}`} aria-label={`Created by ${creatorName}`}>
+                                <span className={styles.taskCreatorAvatar} style={taskCreatorBadgeStyle(task.createdBy)} title={`Created by ${creatorName}`} aria-label={`Created by ${creatorName}`}>
                                   {taskCreatorInitial(task.createdBy)}
                                 </span>
                               </div>
