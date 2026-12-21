@@ -189,19 +189,32 @@ export function LeadResources({
 
   async function viewFile(fileId: string) {
     setResourceMessage(null);
+    // Open the tab synchronously while this still counts as a user gesture.
+    // Opening it after the API request is commonly blocked as a pop-up.
+    const previewWindow = window.open("", "_blank");
+
+    if (!previewWindow) {
+      setResourceMessage("Your browser blocked the file preview. Allow pop-ups and try again.");
+      return;
+    }
+
+    previewWindow.opener = null;
+    previewWindow.document.title = "Loading file preview…";
 
     try {
       const file = await getFileWithData(fileId);
       const objectUrl = buildFileBlobUrl(file);
 
       if (!objectUrl) {
+        previewWindow.close();
         setResourceMessage("We could not open this file preview.");
         return;
       }
 
-      window.open(objectUrl, "_blank", "noopener,noreferrer");
+      previewWindow.location.replace(objectUrl);
       window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
     } catch (error) {
+      previewWindow.close();
       console.warn("[LeadResources] failed to preview file:", error);
       setResourceMessage("We could not open this file preview.");
     }
