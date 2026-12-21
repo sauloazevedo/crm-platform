@@ -9,6 +9,7 @@ import {
   deleteLeadFile,
   getLeadFiles,
   getLeadFile,
+  requestLeadFileUpload,
   updateLeadCompany,
   updateLeadFile,
   type LeadCompanyInput,
@@ -44,6 +45,8 @@ const businessTypeOptions = [
 ];
 
 const allowedLeadFileTypes = ["application/pdf", "image/jpeg", "image/png"];
+const MAX_STORED_FILE_BYTES = 5_000_000;
+const MAX_SOURCE_FILE_BYTES = 20_000_000;
 
 const emptyCompany: LeadCompanyInput = {
   companyName: "",
@@ -59,6 +62,7 @@ const emptyCompany: LeadCompanyInput = {
 
 type DraftFile = LeadFileRecord & {
   fileDataBase64?: string;
+  uploadKey?: string;
 };
 
 type Props = {
@@ -139,16 +143,6 @@ function removePartnerValue(partners: Record<string, string> | string[] | undefi
       acc[`partner_${index + 1}`] = value;
       return acc;
     }, {});
-}
-
-async function fileToBase64(file: File) {
-  return new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-
-    reader.onload = () => resolve(typeof reader.result === "string" ? reader.result.split(",")[1] ?? "" : "");
-    reader.onerror = () => reject(reader.error);
-    reader.readAsDataURL(file);
-  });
 }
 
 export function LeadResources({
@@ -360,8 +354,8 @@ export function LeadResources({
       return;
     }
 
-    if (file.size > 5_000_000) {
-      setResourceMessage("Upload files smaller than 5 MB.");
+    if (file.size > MAX_SOURCE_FILE_BYTES) {
+      setResourceMessage("Upload files smaller than 20 MB.");
       event.target.value = "";
       return;
     }
@@ -375,7 +369,7 @@ export function LeadResources({
       if (isCompressibleImage(file)) {
         setResourceMessage("Optimizing image before upload...");
         const compressed = await compressImageFile(file, {
-          maxBytes: 5_000_000,
+          maxBytes: MAX_STORED_FILE_BYTES,
           maxDimension: 1800,
           initialQuality: 0.86,
           minQuality: 0.58,
@@ -385,11 +379,55 @@ export function LeadResources({
         contentType = compressed.contentType;
         fileSize = compressed.size;
       } else {
-        fileDataBase64 = await fileToBase64(file);
+        setResourceMessage("Sending PDF for secure optimization...");
+        const upload = await requestLeadFileUpload({
+          contentType: file.type,
+          fileSize: file.size,
+        });
+        const uploadResponse = await fetch(upload.uploadUrl, {
+          method: "PUT",
+          headers: { "Content-Type": file.type },
+          body: file,
+        });
+
+        if (!uploadResponse.ok) {
+          throw new Error(`PDF source upload failed: ${uploadResponse.status}`);
+        }
+
+        if (!leadId) {
+          onFilesChange([
+            {
+              id: `draft-${crypto.randomUUID()}`,
+              leadId: "draft",
+              fileName: draftName,
+              originalFileName: file.name,
+              contentType: file.type,
+              fileSize: file.size,
+              uploadedAt: new Date().toISOString(),
+              uploadKey: upload.objectKey,
+            },
+            ...files,
+          ]);
+          event.target.value = "";
+          setResourceMessage("PDF ready to be optimized when the lead is saved.");
+          return;
+        }
+
+        const response = await createLeadFile(leadId, {
+          fileName: draftName,
+          originalFileName: file.name,
+          contentType: file.type,
+          fileSize: file.size,
+          uploadKey: upload.objectKey,
+        });
+        onFilesChange([response.file, ...files]);
+        event.target.value = "";
+        setResourceMessage("PDF optimized and uploaded.");
+        return;
       }
     } catch (error) {
       console.warn("[LeadResources] failed to prepare file upload:", error);
-      setResourceMessage("We could not prepare this file for upload.");
+      setResourceMessage(error instanceof Error ? error.message : "We could not prepare this file for upload.");
       event.target.value = "";
       return;
     }
@@ -423,9 +461,10 @@ export function LeadResources({
 
       onFilesChange([response.file, ...files]);
       event.target.value = "";
+      setResourceMessage("Image optimized and uploaded.");
     } catch (error) {
       console.warn("[LeadResources] failed to upload file:", error);
-      setResourceMessage("We could not upload this file yet.");
+      setResourceMessage(error instanceof Error ? error.message : "We could not upload this file yet.");
     }
   }
 

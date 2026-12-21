@@ -51,6 +51,10 @@ function getCanvas(image: HTMLImageElement, maxDimension: number) {
     throw new Error("Could not prepare image compression.");
   }
 
+  // PNG uploads can have transparent pixels. JPEG does not support transparency,
+  // so paint a white document-like background before encoding it.
+  context.fillStyle = "#ffffff";
+  context.fillRect(0, 0, canvas.width, canvas.height);
   context.drawImage(image, 0, 0, canvas.width, canvas.height);
 
   return canvas;
@@ -62,6 +66,7 @@ export function isCompressibleImage(file: File) {
 
 export async function compressImageFile(file: File, options: CompressImageOptions) {
   const sourceDataUrl = await readFileAsDataUrl(file);
+  const sourceSize = dataUrlByteLength(sourceDataUrl);
   const image = await loadImage(sourceDataUrl);
   const minQuality = options.minQuality ?? 0.52;
   const maxDimension = options.maxDimension ?? 1400;
@@ -92,10 +97,23 @@ export async function compressImageFile(file: File, options: CompressImageOption
     throw new Error("Image could not be compressed enough.");
   }
 
+  const outputSize = dataUrlByteLength(output);
+
+  // Some files are already efficiently encoded. In that case retain the
+  // original pixels and encoding rather than introducing needless loss.
+  if (sourceSize <= options.maxBytes && outputSize >= sourceSize) {
+    return {
+      dataUrl: sourceDataUrl,
+      base64: sourceDataUrl.split(",")[1] ?? "",
+      contentType: file.type,
+      size: sourceSize,
+    };
+  }
+
   return {
     dataUrl: output,
     base64: output.split(",")[1] ?? "",
     contentType: "image/jpeg",
-    size: dataUrlByteLength(output),
+    size: outputSize,
   };
 }

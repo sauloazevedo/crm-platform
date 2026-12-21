@@ -106,7 +106,8 @@ export type LeadFileInput = {
   originalFileName?: string;
   contentType?: string;
   fileSize?: number;
-  fileDataBase64: string;
+  fileDataBase64?: string;
+  uploadKey?: string;
 };
 
 export type LeadFileRecord = {
@@ -117,9 +118,16 @@ export type LeadFileRecord = {
   contentType?: string | null;
   fileSize?: number | null;
   fileDataBase64?: string;
+  uploadKey?: string;
   uploadedAt?: string;
   createdAt?: string;
   updatedAt?: string;
+};
+
+export type LeadFileUpload = {
+  uploadUrl: string;
+  objectKey: string;
+  expiresIn: number;
 };
 
 export type LeadLogInput = {
@@ -747,7 +755,26 @@ export async function createLeadFile(leadId: string, input: LeadFileInput): Prom
   });
 
   if (!response.ok) {
-    throw new Error(`Failed to create lead file: ${response.status}`);
+    throw new Error(await readApiError(response, `Failed to create lead file: ${response.status}`));
+  }
+
+  return response.json();
+}
+
+export async function requestLeadFileUpload(input: {
+  contentType: string;
+  fileSize: number;
+}): Promise<LeadFileUpload> {
+  const headers = await getAuthHeaders({ includeJsonContentType: true });
+
+  const response = await fetch(`${getApiBaseUrl()}/lead-file-uploads`, {
+    method: "POST",
+    headers: headers ?? { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+
+  if (!response.ok) {
+    throw new Error(await readApiError(response, "Failed to prepare the PDF upload."));
   }
 
   return response.json();

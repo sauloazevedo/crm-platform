@@ -176,14 +176,14 @@ export function CrmShell() {
           })
         ),
         ...leadFiles
-          .filter((file) => file.fileDataBase64)
+          .filter((file) => file.fileDataBase64 || file.uploadKey)
           .map((file) =>
             createLeadFile(createdLeadId, {
               fileName: file.fileName,
               originalFileName: file.originalFileName ?? "",
               contentType: file.contentType ?? "",
               fileSize: file.fileSize ?? undefined,
-              fileDataBase64: file.fileDataBase64 ?? "",
+              ...(file.uploadKey ? { uploadKey: file.uploadKey } : { fileDataBase64: file.fileDataBase64 ?? "" }),
             })
           ),
       ]);
