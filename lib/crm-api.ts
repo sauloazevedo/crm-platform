@@ -902,9 +902,13 @@ export type WhatsAppMessage = {
   createdAt: string;
 };
 
+export type WhatsAppPipelineStage = "new" | "waiting" | "qualified" | "lost" | "converted" | "existing_customer";
+
 export type WhatsAppConversation = {
   id: string;
   status: "open" | "pending_ai" | "pending_human" | "resolved";
+  pipelineStage?: WhatsAppPipelineStage;
+  hasAdReferral?: boolean;
   assignedTo: string | null;
   assignedName: string | null;
   lockedBy: "ai" | "human" | "app" | null;
@@ -945,8 +949,16 @@ async function whatsappRequest<T>(path: string, init?: RequestInit): Promise<T> 
   return response.json() as Promise<T>;
 }
 
-export function getWhatsAppConversations() {
-  return whatsappRequest<{ conversations: WhatsAppConversation[] }>("/whatsapp/conversations");
+export function getWhatsAppConversations(offset?: number) {
+  const query = offset === undefined ? "" : `?offset=${offset}`;
+  return whatsappRequest<{ conversations: WhatsAppConversation[]; hasMore?: boolean }>(`/whatsapp/conversations${query}`);
+}
+
+export function setWhatsAppPipelineStage(id: string, stage: WhatsAppPipelineStage) {
+  return whatsappRequest<{ stage: WhatsAppPipelineStage }>(`/whatsapp/conversations/${encodeURIComponent(id)}/pipeline-stage`, {
+    method: "POST",
+    body: JSON.stringify({ stage }),
+  });
 }
 
 export type WhatsAppOnboardingConfig = {
@@ -989,7 +1001,7 @@ export async function getWhatsAppMedia(messageId: string, download = false) {
 }
 
 export function getWhatsAppConversation(id: string) {
-  return whatsappRequest<{ conversation: WhatsAppConversation; messages: WhatsAppMessage[]; automationLogs: WhatsAppAutomationLog[] }>(`/whatsapp/conversations/${id}`);
+  return whatsappRequest<{ conversation: WhatsAppConversation; messages: WhatsAppMessage[]; automationLogs: WhatsAppAutomationLog[] }>(`/whatsapp/conversations/${encodeURIComponent(id)}`);
 }
 
 export function sendWhatsAppMessage(id: string, body: string, replyToMessageId?: string | null) {

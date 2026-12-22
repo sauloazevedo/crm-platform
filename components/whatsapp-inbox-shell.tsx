@@ -232,11 +232,46 @@ export function WhatsAppInboxShell() {
   useEffect(() => { if (!selected) return; const frame = window.requestAnimationFrame(() => messagesEndRef.current?.scrollIntoView({ block: "end" })); return () => window.cancelAnimationFrame(frame); }, [selected?.id, messages]);
 
   async function loadConversations(preferredId?: string, silently = false) {
-    if (refreshingRef.current) return; refreshingRef.current = true; if (!silently) setLoading(true);
-    try { const response = await getWhatsAppConversations(); setConversations(response.conversations); const next = response.conversations.find((conversation) => conversation.id === preferredId) ?? response.conversations.find((conversation) => conversation.id === selected?.id) ?? response.conversations[0] ?? null; if (next) await selectConversation(next); else { setSelected(null); setMessages([]); setAutomationLogs([]); } setError(null); } catch (loadError) { setError(loadError instanceof Error ? loadError.message : "Não foi possível carregar as conversas."); } finally { refreshingRef.current = false; if (!silently) setLoading(false); }
+    if (refreshingRef.current) return;
+    refreshingRef.current = true;
+    if (!silently) setLoading(true);
+    try {
+      const response = await getWhatsAppConversations();
+      setConversations(response.conversations);
+      setError(null);
+      const next = preferredId
+        ? response.conversations.find((item) => item.id === preferredId) ?? preferredId
+        : response.conversations.find((item) => item.id === selectedIdRef.current) ?? response.conversations[0];
+      if (next) {
+        await selectConversation(next);
+      } else {
+        setSelected(null);
+        setMessages([]);
+        setAutomationLogs([]);
+      }
+    } catch (loadError) {
+      setError(loadError instanceof Error ? loadError.message : "Não foi possível carregar as conversas.");
+    } finally {
+      refreshingRef.current = false;
+      if (!silently) setLoading(false);
+    }
   }
-  async function selectConversation(conversation: WhatsAppConversation) { setSelected(conversation); try { const response = await getWhatsAppConversation(conversation.id); setSelected(response.conversation); setMessages(response.messages); setAutomationLogs(response.automationLogs || []); } catch (loadError) { setError(loadError instanceof Error ? loadError.message : "Não foi possível carregar a conversa."); } }
-  useEffect(() => { void loadConversations(); }, []);
+  async function selectConversation(conversation: WhatsAppConversation | string) {
+    const id = typeof conversation === "string" ? conversation : conversation.id;
+    if (typeof conversation !== "string") setSelected(conversation);
+    try {
+      const response = await getWhatsAppConversation(id);
+      setSelected(response.conversation);
+      setMessages(response.messages);
+      setAutomationLogs(response.automationLogs || []);
+    } catch (loadError) {
+      setError(loadError instanceof Error ? loadError.message : "Não foi possível carregar a conversa.");
+    }
+  }
+  useEffect(() => {
+    const conversationId = new URLSearchParams(window.location.search).get("conversa");
+    void loadConversations(conversationId || undefined);
+  }, []);
   useEffect(() => {
     void getWorkspaceAccessUsers().then((response) => {
       const users = response.users.map((user) => user.id === auth.user?.id && auth.user?.whatsappColor ? { ...user, whatsappColor: auth.user.whatsappColor } : user);
@@ -286,7 +321,7 @@ export function WhatsAppInboxShell() {
 
   const visibleConversations = conversations.filter((conversation) => { const query = search.trim().toLowerCase(); return !query || conversation.contact.name.toLowerCase().includes(query) || conversation.contact.phone.includes(query); });
   return <main className={styles.page}>
-    <header className={styles.topbar}><div className={styles.channelTabs}><Link href="/dashboard" className={styles.back}><ChevronLeft size={16} /> Dashboard</Link><button type="button" className={styles.tabActive}>Todas as mensagens <span>{conversations.length}</span></button><button type="button" className={styles.tab}>Messenger</button><button type="button" className={styles.tab}>Instagram</button><button type="button" className={styles.tab}>WhatsApp <span>{conversations.length}</span></button></div><div className={styles.topbarActions}><WhatsAppOnboardingButton /><button type="button" onClick={() => void loadConversations()} className={styles.refresh} disabled={loading}><RefreshCw size={15} /> Atualizar</button></div></header>
+    <header className={styles.topbar}><div className={styles.channelTabs}><Link href="/dashboard" className={styles.back}><ChevronLeft size={16} /> Dashboard</Link><button type="button" className={styles.tabActive}>Todas as mensagens <span>{conversations.length}</span></button><button type="button" className={styles.tab}>Messenger</button><button type="button" className={styles.tab}>Instagram</button><button type="button" className={styles.tab}>WhatsApp <span>{conversations.length}</span></button><Link href="/atendimento/funil" className={styles.tab}>Funil de atendimento</Link></div><div className={styles.topbarActions}><WhatsAppOnboardingButton /><button type="button" onClick={() => void loadConversations()} className={styles.refresh} disabled={loading}><RefreshCw size={15} /> Atualizar</button></div></header>
     {error ? <p className={styles.error}><CircleAlert size={16} /> {error}<button type="button" onClick={() => setError(null)}><X size={14} /></button></p> : null}
     <section className={`${styles.workspace} ${showDetails ? "" : styles.detailsClosed}`}>
       <aside className={styles.list}><div className={styles.searchRow}><div className={styles.searchBox}><Search size={16} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Pesquisar" /></div><button type="button" className={styles.squareButton} aria-label="Nova mensagem"><MessageCircle size={17} /></button><button type="button" className={styles.manageButton}><Tag size={15} /> Gerenciar</button></div><div className={styles.filters}><button type="button" className={styles.filterActive}>Não lidas</button><button type="button">Prioridade</button><button type="button">Respostas a anúncios</button><button type="button" aria-label="Filtros"><MoreHorizontal size={16} /></button></div><div className={styles.inboxNotice}><Star size={15} /><div><strong>Do more with messaging</strong><a href="#more">Ver mais</a></div><X size={16} /></div><div className={styles.conversationList}>{loading ? <p className={styles.placeholder}>Carregando conversas…</p> : null}{!loading && visibleConversations.length === 0 ? <p className={styles.placeholder}>Ainda não há mensagens neste canal.</p> : null}{visibleConversations.map((conversation) => <button key={conversation.id} type="button" onClick={() => void selectConversation(conversation)} className={`${styles.conversation} ${selected?.id === conversation.id ? styles.active : ""}`} style={{ "--responsible-color": responsibleColor(workspaceUsers.find((user) => user.id === conversation.assignedTo)) } as Record<string, string>}><span className={styles.avatar}>{initials(conversation.contact.name)}<i><MessageCircle size={10} /></i></span><span className={styles.conversationText}><strong>{conversation.contact.name}</strong><span className={`${styles.automationBadge} ${conversation.needsHuman ? styles.automationHuman : conversation.lockedBy === "human" ? styles.automationHuman : conversation.lockedBy === "app" ? styles.automationApp : styles.automationAi}`}>{conversation.needsHuman ? "PRECISA HUMANO" : conversation.lockedBy === "human" ? "HUMANO" : conversation.lockedBy === "app" ? "APP" : "IA"}</span><span>{conversation.lastMessage || "Nenhuma mensagem ainda"}</span></span><time>{formatTime(conversation.lastMessageAt)}</time></button>)}</div></aside>
