@@ -206,15 +206,30 @@ export function LeadResources({
       const objectUrl = buildFileBlobUrl(file);
 
       if (!objectUrl) {
-        previewWindow.close();
+        previewWindow.document.body.textContent = "We could not open this file preview.";
         setResourceMessage("We could not open this file preview.");
         return;
       }
 
-      previewWindow.location.replace(objectUrl);
+      previewWindow.document.title = file.originalFileName || file.fileName || "File preview";
+      previewWindow.document.body.replaceChildren();
+      previewWindow.document.body.style.margin = "0";
+      previewWindow.document.body.style.background = "#1f2933";
+
+      const preview = document.createElement(file.contentType?.startsWith("image/") ? "img" : "embed");
+      preview.setAttribute("src", objectUrl);
+      preview.setAttribute("aria-label", previewWindow.document.title);
+      preview.style.width = "100%";
+      preview.style.height = "100vh";
+      if (preview instanceof HTMLImageElement) {
+        preview.style.objectFit = "contain";
+      } else {
+        preview.setAttribute("type", file.contentType || "application/octet-stream");
+      }
+      previewWindow.document.body.appendChild(preview);
       window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
     } catch (error) {
-      previewWindow.close();
+      previewWindow.document.body.textContent = "We could not open this file preview.";
       console.warn("[LeadResources] failed to preview file:", error);
       setResourceMessage("We could not open this file preview.");
     }
