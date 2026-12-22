@@ -92,6 +92,37 @@ function formatDateTime(value?: string | null) {
   }).format(new Date(value));
 }
 
+function formatFileSize(value?: number | null) {
+  const bytes = Number(value);
+
+  if (!Number.isFinite(bytes) || bytes <= 0) {
+    return "Size unavailable";
+  }
+  if (bytes < 1_000) {
+    return `${bytes} B`;
+  }
+  if (bytes < 1_000_000) {
+    return `${(bytes / 1_000).toFixed(bytes < 10_000 ? 1 : 0)} KB`;
+  }
+  return `${(bytes / 1_000_000).toFixed(1)} MB`;
+}
+
+function fileExtension(file: Pick<LeadFileRecord, "fileName" | "originalFileName" | "contentType">) {
+  const name = file.originalFileName || file.fileName || "";
+  const match = name.match(/\.([^.]+)$/);
+
+  if (match?.[1]) {
+    return match[1].toUpperCase();
+  }
+
+  const extensionByType: Record<string, string> = {
+    "application/pdf": "PDF",
+    "image/jpeg": "JPG",
+    "image/png": "PNG",
+  };
+  return extensionByType[file.contentType || ""] || "FILE";
+}
+
 function getPartnerValues(partners?: Record<string, string> | string[] | null) {
   if (Array.isArray(partners)) {
     return partners;
@@ -745,7 +776,10 @@ export function LeadResources({
                   }
                   aria-label="File name"
                 />
-                <span>{formatDateTime(file.uploadedAt)}</span>
+                <div className={styles.fileDetails}>
+                  <span>{formatDateTime(file.uploadedAt)}</span>
+                  <span className={styles.fileMeta}>{fileExtension(file)} · {formatFileSize(file.fileSize)}</span>
+                </div>
                 <div className={styles.fileActionGroup}>
                   <button type="button" onClick={() => void viewFile(file.id)} aria-label="View file">
                     <Eye size={17} />

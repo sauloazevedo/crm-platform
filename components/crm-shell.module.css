@@ -956,7 +956,7 @@
 
 .fileRow {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 220px 88px 44px;
+  grid-template-columns: minmax(0, 1fr) minmax(150px, 220px) 88px 44px;
   gap: 10px;
   align-items: center;
   padding: 10px;
@@ -967,6 +967,19 @@
 .fileRow span {
   color: var(--muted);
   font-size: 0.86rem;
+}
+
+.fileDetails {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.fileDetails .fileMeta {
+  color: color-mix(in srgb, var(--muted) 82%, var(--text));
+  font-size: 0.73rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
 }
 
 .fileActionGroup {
