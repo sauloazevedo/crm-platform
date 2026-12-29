@@ -293,7 +293,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [isConfigured]);
 
   useEffect(() => {
-    if (isLoading) {
+    // The Dot intake uses its own restricted session through /api/dot.
+    if (isLoading || pathname === "/dot") {
       return;
     }
 

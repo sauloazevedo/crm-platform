@@ -6,8 +6,13 @@ const cookieOptions = { httpOnly: true, secure, sameSite: "strict" as const, pat
 const noStore = { "Cache-Control": "no-store" };
 
 export async function POST(request: NextRequest) {
-  const origin = request.headers.get("origin");
-  if (!origin || origin !== request.nextUrl.origin) {
+  // Amplify can present an internal URL here. Fetch Metadata reflects the
+  // browser's view of the origin before the request went through the proxy.
+  const fetchSite = request.headers.get("sec-fetch-site");
+  const isSameOrigin = fetchSite === null
+    ? request.headers.get("origin") === request.nextUrl.origin
+    : fetchSite === "same-origin";
+  if (!isSameOrigin) {
     return NextResponse.json({ message: "Origem inválida." }, { status: 403, headers: noStore });
   }
 
