@@ -19,13 +19,14 @@ type Preview = {
   createBill: boolean;
   createsLead: boolean;
   dueDate: string | null;
+  clientName?: string | null;
   phoneLast4: string | null;
   installments: Array<{ amount: string; dueDate: string }>;
 };
 type Ambiguous = {
   status: "ambiguous";
   phoneRequired: "last4" | "full";
-  choices: Array<{ phoneLast4: string | null }>;
+  choices: Array<{ name?: string; phoneLast4: string | null }>;
 };
 type Receipt = { taskId: string; billId: string | null; installmentCount: number; taskCreated: boolean; leadCreated: boolean };
 
@@ -63,7 +64,10 @@ export function DotIntake() {
   const [destinations, setDestinations] = useState<Destination[] | null>(null);
   const [form, setForm] = useState(emptyForm);
   const [tasks, setTasks] = useState<BillTask[]>([]);
+  const [suggestTitles, setSuggestTitles] = useState(false);
+  const [titleOptions, setTitleOptions] = useState<string[]>([]);
   const [ambiguity, setAmbiguity] = useState<Ambiguous | null>(null);
+  const [exactClientName, setExactClientName] = useState(false);
   const [clientNotFound, setClientNotFound] = useState(false);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [receipt, setReceipt] = useState<Receipt | null>(null);
@@ -72,6 +76,7 @@ export function DotIntake() {
   const [loading, setLoading] = useState(true);
   const selectedTask = tasks.find((task) => task.id === form.existingTaskId);
   const needsBilling = form.operation === "bill" || form.createBill;
+  const matchingClientNames = [...new Set(ambiguity?.choices.flatMap((choice) => choice.name ? [choice.name] : []) ?? [])];
 
   useEffect(() => {
     const controller = new AbortController();
@@ -88,10 +93,33 @@ export function DotIntake() {
     return () => controller.abort();
   }, []);
 
+  useEffect(() => {
+    const search = form.title.trim();
+    if (!destinations || !suggestTitles || form.operation !== "task" || preview || !/[\p{L}\p{N}]/u.test(search)) return;
+
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      void dotRequest<{ titles: string[] }>({ action: "findTask", purpose: "title", search }, controller.signal)
+        .then((result) => {
+          if (!controller.signal.aborted) setTitleOptions((result.titles ?? []).filter((title) => title !== search));
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) setTitleOptions([]);
+        });
+    }, 400);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [destinations, form.operation, form.title, preview, suggestTitles]);
+
   function reset() {
     setForm(emptyForm);
     setTasks([]);
+    setSuggestTitles(false);
+    setTitleOptions([]);
     setAmbiguity(null);
+    setExactClientName(false);
     setClientNotFound(false);
     setPreview(null);
     setReceipt(null);
@@ -129,6 +157,7 @@ export function DotIntake() {
     setForm((current) => ({ ...current, [field]: value }));
     if (field === "clientName" || field === "clientMode") {
       setAmbiguity(null);
+      setExactClientName(false);
       setClientNotFound(false);
     }
     setNotice("");
@@ -141,7 +170,7 @@ export function DotIntake() {
       const result = await dotRequest<{ tasks: BillTask[] }>({ action: "findTask", search: form.taskSearch });
       setTasks(result.tasks);
       if (result.tasks.length === 1) change("existingTaskId", result.tasks[0].id);
-      if (!result.tasks.length) setNotice("Nenhuma task encontrada. Confira o título completo ou busque pelo ID.");
+      if (!result.tasks.length) setNotice("Nenhuma task encontrada. Tente outro trecho do título ou busque pelo ID.");
     });
   }
 
@@ -160,7 +189,7 @@ export function DotIntake() {
       const plan = needsBilling ? { installmentCount: Number(form.count), firstDueDate: form.date } : {};
       const target = form.operation === "bill" ? { existingTaskId: form.existingTaskId } : {
         title: form.title, laneId: form.laneId, amountCents: Math.round(Number(form.amount) * 100),
-        createBill: form.createBill, clientMode: form.clientMode, clientName: form.clientName,
+        createBill: form.createBill, clientMode: form.clientMode, clientName: form.clientName, exactClientName,
         firstName: form.firstName, lastName: form.lastName, phone,
       };
       const result = await dotRequest<Preview | Ambiguous | { status: "client_not_found" }>({
@@ -214,9 +243,28 @@ export function DotIntake() {
               {form.operation === "task" ? (
                 <>
                   <div className={intakeStyles.grid}>
-                    <label className={styles.field}><span>Título da task</span>
-                      <input required maxLength={150} value={form.title} onChange={(e) => change("title", e.target.value)} />
-                    </label>
+                    <div className={intakeStyles.titleField}>
+                      <label className={styles.field}><span>Título da task</span>
+                        <input required maxLength={150} value={form.title} onChange={(e) => {
+                          setTitleOptions([]);
+                          setSuggestTitles(true);
+                          change("title", e.target.value);
+                        }} />
+                      </label>
+                      {titleOptions.length > 0 && (
+                        <ul className={intakeStyles.titleOptions} aria-label="Sugestões de títulos existentes">
+                          {titleOptions.map((title) => (
+                            <li key={title}>
+                              <button type="button" className={styles.secondaryButton} aria-label={`Usar título ${title}`} onClick={() => {
+                                setSuggestTitles(false);
+                                setTitleOptions([]);
+                                change("title", title);
+                              }}>{title}</button>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
                     <label className={styles.field}><span>Projeto e coluna</span>
                       <select required value={form.laneId} onChange={(e) => change("laneId", e.target.value)}>
                         <option value="">Selecione</option>
@@ -234,24 +282,40 @@ export function DotIntake() {
                   </label>
                   {form.clientMode === "existing" && (
                     <>
-                      <label className={styles.field}><span>Nome completo do cliente</span>
+                      <label className={styles.field}><span>Nome ou parte do nome do cliente</span>
                         <input required maxLength={240} autoComplete="off" value={form.clientName} onChange={(e) => change("clientName", e.target.value)} />
                       </label>
                       {clientNotFound && (
                         <section className={intakeStyles.review}>
-                          <p role="status">Nenhum cadastro corresponde ao nome informado. Confira o nome completo ou selecione Criar novo lead.</p>
+                          <p role="status">Nenhum cadastro encontrado. Tente outro trecho do nome ou selecione Criar novo lead.</p>
                           <button type="button" className={styles.secondaryButton} onClick={switchToNewLead}>Criar novo lead</button>
                         </section>
                       )}
                       {ambiguity && (
                         <section className={intakeStyles.review} aria-label="Seleção de cliente">
-                          <h2>Há clientes com o mesmo nome</h2>
+                          <h2>Clientes encontrados</h2>
                           {ambiguity.choices.length > 0 && (
                             <ul>
                               {ambiguity.choices.map((item, index) => (
-                                <li key={index}>{item.phoneLast4 ? `Telefone com final ${item.phoneLast4}` : "Sem final de telefone disponível"}</li>
+                                <li key={index}>
+                                  {item.name && <>{item.name} · </>}
+                                  {item.phoneLast4 ? `telefone final ${item.phoneLast4}` : "sem final de telefone disponível"}
+                                </li>
                               ))}
                             </ul>
+                          )}
+                          {ambiguity.choices.length === 0 && <p role="status">Há muitos resultados. Digite mais uma parte do nome ou informe o telefone completo.</p>}
+                          {matchingClientNames.length > 1 && (
+                            <label className={styles.field}><span>Selecionar pelo nome completo</span>
+                              <select value="" onChange={(event) => {
+                                if (!event.target.value) return;
+                                change("clientName", event.target.value);
+                                setExactClientName(true);
+                              }}>
+                                <option value="">Selecione um cliente</option>
+                                {matchingClientNames.map((name) => <option key={name}>{name}</option>)}
+                              </select>
+                            </label>
                           )}
                           <label className={styles.field}>
                             <span>{ambiguity.phoneRequired === "full" ? "Informe o telefone completo" : "Informe o final do telefone escolhido"}</span>
@@ -286,7 +350,7 @@ export function DotIntake() {
               ) : (
                 <>
                   <div className={intakeStyles.taskSearch}>
-                    <label className={styles.field}><span>Título completo ou ID da task</span>
+                    <label className={styles.field}><span>Parte do título ou ID da task</span>
                       <input required maxLength={255} value={form.taskSearch} onChange={(e) => {
                         change("taskSearch", e.target.value);
                         setTasks([]);
@@ -338,7 +402,7 @@ export function DotIntake() {
                 <div>
                   <dt>{preview.createsLead ? "Novo lead" : "Cliente"}</dt>
                   <dd>
-                    {preview.createsLead ? `${form.firstName} ${form.lastName}` : form.clientMode === "existing" ? form.clientName : "Sem cliente"}
+                    {preview.createsLead ? `${form.firstName} ${form.lastName}` : form.clientMode === "existing" ? preview.clientName ?? form.clientName : "Sem cliente"}
                     {preview.phoneLast4 && ` · telefone final ${preview.phoneLast4}`}
                   </dd>
                 </div>

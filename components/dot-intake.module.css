@@ -65,6 +65,24 @@
   flex: 1 1 240px;
 }
 
+.titleField {
+  min-width: 0;
+}
+
+.titleOptions {
+  display: grid;
+  gap: 6px;
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+
+.titleOptions button {
+  width: 100%;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
 .review {
   padding: 16px;
   border: 1px solid var(--line);
