@@ -1,0 +1,88 @@
+.page {
+  width: min(100% - 32px, 760px);
+  margin: clamp(24px, 7vh, 88px) auto;
+}
+
+.header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.header h1 {
+  margin: 0;
+  font-size: clamp(1.65rem, 5vw, 2.3rem);
+  line-height: 1.15;
+}
+
+.form, .formFields, .review {
+  display: grid;
+  gap: 16px;
+}
+
+.form {
+  margin-top: 10px;
+}
+
+.formFields {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.grid, .summary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.form select {
+  width: 100%;
+  min-height: 42px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface-strong);
+  color: var(--text);
+  font: inherit;
+}
+
+.review {
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+}
+
+.review h2, .review p, .summary {
+  margin: 0;
+}
+
+.summary dt {
+  color: var(--muted);
+}
+
+.summary dd {
+  margin: 3px 0 0;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.installments {
+  max-height: 220px;
+  overflow: auto;
+  margin: 0;
+  padding-left: 24px;
+}
+
+.installments li {
+  padding: 3px 0;
+}
+
+@media (max-width: 540px) {
+  .grid, .summary {
+    grid-template-columns: 1fr;
+  }
+}

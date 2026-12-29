@@ -606,6 +606,7 @@ export function BoardShell({
   const isEditingLaneTitleRef = useRef(false);
   const isBoardInteractionActiveRef = useRef(false);
   const activeProjectIdRef = useRef<string | null>(null);
+  const intakeRevisionRef = useRef<string | undefined>(undefined);
   const queuedBoardRef = useRef<Lane[] | null>(null);
   const leadDirectoryRef = useRef<LeadRecord[] | null>(null);
 
@@ -635,6 +636,7 @@ export function BoardShell({
         }
 
         setLanes(normalizeBoard(response.lanes as Lane[]));
+        intakeRevisionRef.current = response.intakeRevision;
         setProjects(response.projects);
         setActiveProjectId(response.projectId);
         setBoardMessage(null);
@@ -682,15 +684,19 @@ export function BoardShell({
       isRefreshingBoardRef.current = true;
 
       try {
-        const response = await getTaskBoard(activeProjectIdRef.current ?? undefined);
+        const projectId = activeProjectIdRef.current;
+        const response = await getTaskBoard(projectId ?? undefined);
 
         if (
           isMounted &&
+          projectId === activeProjectIdRef.current &&
           !isBoardInteractionActiveRef.current &&
           !isEditingLaneTitleRef.current &&
-          !isPersistingBoardRef.current
+          !isPersistingBoardRef.current &&
+          !queuedBoardRef.current
         ) {
           setLanes(normalizeBoard(response.lanes as Lane[]));
+          intakeRevisionRef.current = response.intakeRevision;
           setProjects(response.projects);
           setActiveProjectId(response.projectId);
         }
@@ -868,7 +874,7 @@ export function BoardShell({
 
     try {
       while (pendingLanes) {
-        await saveTaskBoard(pendingLanes, activeProjectIdRef.current ?? undefined);
+        await saveTaskBoard(pendingLanes, activeProjectIdRef.current ?? undefined, intakeRevisionRef.current);
         setBoardMessage(null);
 
         if (queuedBoardRef.current) {
@@ -879,6 +885,7 @@ export function BoardShell({
         }
       }
     } catch (error) {
+      queuedBoardRef.current = null;
       console.warn("[BoardShell] failed to save task board:", error);
       setBoardMessage(error instanceof Error ? error.message : "We could not save the task board changes yet.");
     } finally {

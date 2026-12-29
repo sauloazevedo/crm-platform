@@ -458,6 +458,20 @@ export async function inviteWorkspaceUser(
   return response.json();
 }
 
+export async function manageDotAccount(action?: "issue" | "revoke"): Promise<{ active: boolean; expiresAt?: string; credential?: string }> {
+  const headers = await getAuthHeaders({ includeJsonContentType: true });
+  if (!headers) throw new Error("Missing authenticated user token.");
+
+  const response = await fetch(`${getApiBaseUrl()}/dot/account`, {
+    method: action ? "POST" : "GET",
+    headers,
+    body: action ? JSON.stringify({ action }) : undefined,
+    cache: "no-store",
+  });
+  if (!response.ok) throw new Error(await readApiError(response, "Could not manage Dot access."));
+  return response.json();
+}
+
 export async function getWorkspaceAccessUsers(): Promise<{ users: WorkspaceAccessUser[] }> {
   const headers = await getAuthHeaders({ includeJsonContentType: true });
 
@@ -1378,7 +1392,7 @@ export async function deleteWalletBillInstallment(billId: string, installmentId:
   return response.json();
 }
 
-export async function getTaskBoard(projectId?: string): Promise<{ lanes: TaskBoardLane[]; projects: TaskProject[]; projectId: string }> {
+export async function getTaskBoard(projectId?: string): Promise<{ lanes: TaskBoardLane[]; projects: TaskProject[]; projectId: string; intakeRevision?: string }> {
   const headers = await getAuthHeaders({ includeJsonContentType: true });
   const query = projectId ? `?projectId=${encodeURIComponent(projectId)}` : "";
 
@@ -1395,6 +1409,7 @@ export async function getTaskBoard(projectId?: string): Promise<{ lanes: TaskBoa
     lanes?: TaskBoardLane[];
     projects?: TaskProject[];
     projectId?: string;
+    intakeRevision?: string;
   };
 
   // Older environments return only `lanes`. Keep the current board usable
@@ -1408,10 +1423,11 @@ export async function getTaskBoard(projectId?: string): Promise<{ lanes: TaskBoa
     projectId: payload.projectId && projects.some((project) => project.id === payload.projectId)
       ? payload.projectId
       : projects[0].id,
+    intakeRevision: payload.intakeRevision,
   };
 }
 
-export async function saveTaskBoard(lanes: TaskBoardLane[], projectId?: string): Promise<{ lanes: TaskBoardLane[] }> {
+export async function saveTaskBoard(lanes: TaskBoardLane[], projectId?: string, intakeRevision?: string): Promise<{ lanes: TaskBoardLane[] }> {
   const headers = await getAuthHeaders({ includeJsonContentType: true });
   const normalizedLanes = lanes.map((lane) => ({
     ...lane,
@@ -1424,7 +1440,7 @@ export async function saveTaskBoard(lanes: TaskBoardLane[], projectId?: string):
   const response = await fetch(`${getApiBaseUrl()}/task-board`, {
     method: "PUT",
     headers: headers ?? { "Content-Type": "application/json" },
-    body: JSON.stringify({ lanes: normalizedLanes, projectId }),
+    body: JSON.stringify({ lanes: normalizedLanes, projectId, intakeRevision }),
   });
 
   if (!response.ok) {

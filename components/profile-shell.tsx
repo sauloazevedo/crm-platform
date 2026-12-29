@@ -13,6 +13,7 @@ import {
 } from "../lib/crm-api";
 import { handleConfirmResetPassword, handleResetPassword } from "../services/auth";
 import { ThemeToggle } from "./theme-toggle";
+import { DotAccountCard } from "./dot-account-card";
 import styles from "./profile-shell.module.css";
 
 const whatsappColorOptions = [
@@ -452,6 +453,8 @@ export function ProfileShell() {
               {isInvitingUser ? "Sending invite..." : "Invite user"}
             </button>
           </form>
+
+          {auth.user?.role === "owner" && <DotAccountCard />}
 
           <section className={styles.card}>
             <div>

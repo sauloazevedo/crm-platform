@@ -398,6 +398,7 @@ export function LeadsShell({ embeddedLeadId, embeddedNewLeadPhone, onEmbeddedClo
     >
   >({});
   const [taskBoard, setTaskBoard] = useState<TaskBoardLane[]>([]);
+  const [taskBoardVersion, setTaskBoardVersion] = useState<{ projectId: string; intakeRevision?: string }>();
   const [isFilterOpen, setIsFilterOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [tagFilter, setTagFilter] = useState("all");
@@ -554,6 +555,7 @@ export function LeadsShell({ embeddedLeadId, embeddedNewLeadPhone, onEmbeddedClo
 
         if (isMounted) {
           setTaskBoard(response.lanes);
+          setTaskBoardVersion({ projectId: response.projectId, intakeRevision: response.intakeRevision });
         }
       } catch (error) {
         console.warn("[LeadsShell] failed to load task board:", error);
@@ -1212,11 +1214,11 @@ export function LeadsShell({ embeddedLeadId, embeddedNewLeadPhone, onEmbeddedClo
     setTaskBoard(nextTaskBoard);
 
     try {
-      await saveTaskBoard(nextTaskBoard);
+      await saveTaskBoard(nextTaskBoard, taskBoardVersion?.projectId, taskBoardVersion?.intakeRevision);
       setExpandedLeadTaskId(null);
     } catch (error) {
       console.warn("[LeadsShell] failed to save task board:", error);
-      setMessage("We could not save this task right now.");
+      setMessage(error instanceof Error ? error.message : "We could not save this task right now.");
     }
   }
 
