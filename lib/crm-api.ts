@@ -1508,6 +1508,12 @@ export type QuoteDraft = {
   notes: string;
 };
 
+export type QuoteTemplateContent = Pick<QuoteDraft, "installments" | "installmentAmount" | "paymentPlan" | "paymentMethods"> & {
+  services: Array<Omit<QuoteService, "id">>;
+};
+
+export type QuoteTemplate = { id: string; name: string; content: QuoteTemplateContent };
+
 export async function getQuoteDraft(): Promise<{ draft: QuoteDraft }> {
   const headers = await getAuthHeaders({ includeJsonContentType: true });
   const response = await fetch(`${getApiBaseUrl()}/quote-draft`, { headers: headers ?? { "Content-Type": "application/json" } });
@@ -1523,5 +1529,26 @@ export async function saveQuoteDraft(draft: QuoteDraft): Promise<{ draft: QuoteD
     body: JSON.stringify({ draft }),
   });
   if (!response.ok) throw new Error(await readApiError(response, `Failed to save quote draft: ${response.status}`));
+  return response.json();
+}
+
+export async function listQuoteTemplates(): Promise<{ templates: QuoteTemplate[] }> {
+  const headers = await getAuthHeaders({ includeJsonContentType: true });
+  const response = await fetch(`${getApiBaseUrl()}/quote-templates`, {
+    headers: headers ?? { "Content-Type": "application/json" },
+    cache: "no-store",
+  });
+  if (!response.ok) throw new Error(await readApiError(response, `Failed to load quote templates: ${response.status}`));
+  return response.json();
+}
+
+export async function createQuoteTemplate(name: string, content: QuoteTemplateContent): Promise<{ template: QuoteTemplate }> {
+  const headers = await getAuthHeaders({ includeJsonContentType: true });
+  const response = await fetch(`${getApiBaseUrl()}/quote-templates`, {
+    method: "POST",
+    headers: headers ?? { "Content-Type": "application/json" },
+    body: JSON.stringify({ name, content }),
+  });
+  if (!response.ok) throw new Error(await readApiError(response, `Failed to save quote template: ${response.status}`));
   return response.json();
 }
