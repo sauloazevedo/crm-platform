@@ -454,7 +454,7 @@ export function ProfileShell() {
             </button>
           </form>
 
-          {auth.user?.role === "owner" && <DotAccountCard />}
+          <DotAccountCard key={auth.user?.id} />
 
           <section className={styles.card}>
             <div>

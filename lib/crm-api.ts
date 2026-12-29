@@ -458,7 +458,11 @@ export async function inviteWorkspaceUser(
   return response.json();
 }
 
-export async function manageDotAccount(action?: "issue" | "revoke"): Promise<{ active: boolean; expiresAt?: string; credential?: string }> {
+type DotAccount = { active: boolean; expiresAt?: string; credential?: string };
+
+export function manageDotAccount(): Promise<DotAccount | null>;
+export function manageDotAccount(action: "issue" | "revoke"): Promise<DotAccount>;
+export async function manageDotAccount(action?: "issue" | "revoke"): Promise<DotAccount | null> {
   const headers = await getAuthHeaders({ includeJsonContentType: true });
   if (!headers) throw new Error("Missing authenticated user token.");
 
@@ -468,6 +472,7 @@ export async function manageDotAccount(action?: "issue" | "revoke"): Promise<{ a
     body: action ? JSON.stringify({ action }) : undefined,
     cache: "no-store",
   });
+  if (!action && response.status === 403) return null;
   if (!response.ok) throw new Error(await readApiError(response, "Could not manage Dot access."));
   return response.json();
 }

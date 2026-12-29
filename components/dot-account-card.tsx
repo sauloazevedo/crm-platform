@@ -17,7 +17,9 @@ export function DotAccountCard() {
   useEffect(() => {
     let mounted = true;
     void manageDotAccount()
-      .then(({ active, expiresAt }) => { if (mounted) setAccount({ active, expiresAt }); })
+      .then((result) => {
+        if (mounted && result) setAccount({ active: result.active, expiresAt: result.expiresAt });
+      })
       .catch((cause) => { if (mounted) setError(cause instanceof Error ? cause.message : "Could not load Dot access."); });
     return () => { mounted = false; };
   }, []);
@@ -53,6 +55,8 @@ export function DotAccountCard() {
       setError("Could not copy the credential. Select and copy it from the field.");
     }
   }
+
+  if (!account && !error) return null;
 
   return (
     <section className={styles.card}>
