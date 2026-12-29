@@ -24,7 +24,7 @@ export async function POST(request: NextRequest) {
     return response;
   }
 
-  if (!["connect", "destinations", "prepare", "create"].includes(action)) {
+  if (!["connect", "destinations", "findTask", "prepare", "create"].includes(action)) {
     return NextResponse.json({ message: "Comando inválido." }, { status: 400, headers: noStore });
   }
   const credential = action === "connect" ? input.credential : request.cookies.get(cookieName)?.value;
