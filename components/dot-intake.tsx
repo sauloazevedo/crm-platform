@@ -7,7 +7,15 @@ import intakeStyles from "./dot-intake.module.css";
 type Destination = { project: string; lane: string; laneId: string };
 type Operation = "task" | "bill";
 type ClientMode = "none" | "existing" | "new";
-type BillTask = { id: string; title: string; project: string | null; lane: string | null; amountCents: number };
+type BillTask = {
+  id: string;
+  title: string;
+  project: string | null;
+  lane: string | null;
+  amountCents: number;
+  clientName: string | null;
+  phoneLast4: string | null;
+};
 type Preview = {
   status: "ready";
   id: string;
@@ -59,6 +67,11 @@ const emptyForm = {
 const usd = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "USD" });
 const dateLabel = new Intl.DateTimeFormat("pt-BR", { timeZone: "UTC" });
 const formatDate = (value: string) => dateLabel.format(new Date(value + "T00:00:00Z"));
+
+function billClientLabel(clientName: string | null | undefined, phoneLast4: string | null) {
+  if (phoneLast4) return `${clientName || "Cliente sem nome"} · telefone final ${phoneLast4}`;
+  return clientName || "Sem cliente vinculado";
+}
 
 export function DotIntake() {
   const [destinations, setDestinations] = useState<Destination[] | null>(null);
@@ -365,7 +378,10 @@ export function DotIntake() {
                         <option value="">Selecione</option>
                         {tasks.map((task) => (
                           <option key={task.id} value={task.id}>
-                            {[task.title, task.project, task.lane, ...(tasks.length > 1 ? [task.id] : [])].filter(Boolean).join(" / ")}
+                            {[
+                              task.title, billClientLabel(task.clientName, task.phoneLast4), task.project, task.lane,
+                              ...(tasks.length > 1 ? [task.id] : []),
+                            ].filter(Boolean).join(" / ")}
                           </option>
                         ))}
                       </select>
@@ -406,6 +422,9 @@ export function DotIntake() {
                     {preview.phoneLast4 && ` · telefone final ${preview.phoneLast4}`}
                   </dd>
                 </div>
+              )}
+              {preview.operation === "bill" && (
+                <div><dt>Cliente da task</dt><dd>{billClientLabel(preview.clientName, preview.phoneLast4)}</dd></div>
               )}
               <div><dt>Task</dt><dd>{preview.title}</dd></div>
               {(preview.project || preview.lane) && <div><dt>Projeto e coluna</dt><dd>{[preview.project, preview.lane].filter(Boolean).join(" / ")}</dd></div>}
